@@ -107,14 +107,13 @@ src/
   viewer/main.js         piezas.html entry (shares src/parts/*)
   geometry/
     uv.js                world-scale box-projected UVs for tiling textures on boxes
-    sweep.js             revolution + variable-shape sweep (implemented); constant sweep to add when needed
-    frames.js            level matrices from curves ('up' / parallel transport) (implemented)
-    caps.js              end caps via ShapeUtils triangulation
-    curves.js            bezierChain2, sampleShape (implemented); more factories as needed
+    sweep.js             revolution + variable-shape sweep (caps included)
+    frames.js            level matrices from curves ('up' / parallel transport)
+    curves.js            bezierChain2, sampleShape, roundedRectangle
   parts/
     fuselage.js          fixed X-wing style design (primitives only) + cockpit + pilot + sockets + 3 gears (tricycle)
     wings.js             wingVariants map only (3 variants, each with params)
-    wings/               one file per variant: xWingSFoils.js (primitive S-foils), planeWing.js (variable sweep),
+    wings/               one file per variant: xWingSFoils.js (variable-sweep S-foils), planeWing.js (variable sweep),
                          tieInterceptor.js (variable sweep: hull rectangle → wing outline),
                          common.js (root chord, fairing, top hardpoint shared by the wings)
     thrusters.js         thrusterVariants map only (2 variants, body + exhaust zone)
@@ -125,35 +124,25 @@ src/
                          barrels + housing, curved-sweep feed chute, wing/top only), common.js (pylon, helpers)
     landingGear.js       hierarchical (strut → knee → lowerLeg → wheel), setDeploy(t)
     sockets.js           shared mountPart / unmountPart / buildPadCover
-    registry.js          { type → variants → { build(params), defaults, paramSchema } }
 ```
 
-Status: `hangar/`, `scene/`, `app/main.js`, `app/materials.js`, `app/loadout.js`, `app/menu.js` (view, wings, weapons, thrusters),
-`app/cameras.js` (7 cameras), `app/shadows.js` (spot + contact shadow), `app/crane.js` (manual + automatic drive, hoist),
-`app/layout.js` (floor layout), `app/assembly.js` (assembly sequence),
-`geometry/uv.js`, `geometry/curves.js`, `geometry/frames.js`, `geometry/sweep.js` (revolution + variable sweep),
-`parts/fuselage.js`, `parts/landingGear.js`, `parts/sockets.js`, `parts/propulsors/` (rearEngine, quadBlock),
-`parts/weapons/` (machineGun, minigun), `parts/wings/` (xwing, plane, tie) with their maps and `viewer/main.js` (gallery) exist. The rest (caps module, constant sweep, registry) is still to be written.
-
-`parts/registry.js` is the single source of truth. Both `app.html` and `piezas.html` read from it, as the brief
-requires.
+The variant maps (`wings.js`, `weapons.js`, `thrusters.js`, gathered as `PART_KINDS` in `app/loadout.js`) are the
+single source of truth. Both `app.html` and `piezas.html` read from them, as the brief requires.
 
 ## 5. Function catalogue (needed functionality)
-
-The signatures below are guidance. Keep the names unless there is a good reason to change them.
 
 ### 5.1 Curves (`geometry/curves.js`)
 
 ```js
 // Piecewise cubic Bézier through control groups; consecutive segments share endpoints (C0).
-// Align p2 of segment i, shared point, and p1 of segment i+1 on a line for C1 (tangent continuity).
-bezierChain3(points /* Vector3[] length 3k+1 */) → THREE.CurvePath<Vector3>
+// Align p2 of segment i, shared point, and p1 of segment i+1 on a line for C1, or leave them unaligned for a knot.
 bezierChain2(points /* Vector2[] length 3k+1 */) → THREE.CurvePath<Vector2>
 
-catmullRom3(points, { closed = false, curveType = 'centripetal', tension = 0.5 }) → THREE.CatmullRomCurve3
+// Sample every sub-curve with the same segment count; knots are emitted twice (one normal per side).
+sampleShape(curvePath, segmentsPerCurve) → { points: Vector2[], normals: Vector2[], u: number[] }
 
-// Sample a 2D shape curve uniformly in arc length → constant vertex count per level.
-sampleShape(curve2D, segments) → { points: Vector2[], normals: Vector2[], u: number[] }
+// Closed CCW rounded rectangle as 9 cubic Béziers (always the same count, so it can morph in a variable sweep).
+roundedRectangle(halfWidth, halfHeight, radius, center = new Vector2()) → THREE.CurvePath<Vector2>
 ```
 
 Key Three.js APIs: `getPoint(t)` / `getPointAt(u)` (arc-length), `getTangent` / `getTangentAt`, `getSpacedPoints(n)`,
@@ -173,8 +162,8 @@ Bézier facts from the theory that drive design decisions:
 
 ```js
 // One Matrix4 per level: columns [N, B, T, P] (normal, binormal, tangent, position), last row [0 0 0 1].
-levelMatrices(pathCurve, levels, { closed = false, up = new Vector3(0,1,0), method = 'frenet' | 'parallel' })
-    → THREE.Matrix4[]
+// `vs` are arc-length parameters (see levelParams(levels)).
+levelMatrices(path, vs, { up = new Vector3(0,1,0), method = 'up' | 'parallel' }) → THREE.Matrix4[]
 ```
 
 - `curve.computeFrenetFrames` is acceptable, but it flips on inflection points and straight segments. Prefer
@@ -186,18 +175,15 @@ levelMatrices(pathCurve, levels, { closed = false, up = new Vector3(0,1,0), meth
 ### 5.3 Surface generators (`geometry/sweep.js`)
 
 ```js
-// Classic sweep: constant 2D shape placed at each level.
-buildSweepGeometry({ shape /* Curve<Vector2> | Vector2[] */, path /* Curve<Vector3> */,
-                     shapeSegments, pathSegments, closedShape = true, caps = true }) → BufferGeometry
-
-// Variable-shape sweep: section depends on v ∈ [0,1] (required technique #3).
-// shapeAt(v) MUST return the same number of sampled points for every v.
-buildVariableSweepGeometry({ shapeAt /* (v) => Curve<Vector2> */, path, shapeSegments, pathSegments, caps })
+// Variable-shape sweep: section depends on v ∈ [0,1] (required technique #3). With a constant shapeAt and a curved
+// path it is also the curved-path sweep (technique #2). Every section must have the same sub-curve count.
+buildVariableSweepGeometry({ shapeAt /* (v) => CurvePath<Vector2> */, path, segmentsPerCurve = 8, levels = 32,
+                             vStart = 0, vEnd = 1, caps = { start: true, end: true }, up, frameMethod = 'up' })
     → BufferGeometry
 
 // Surface of revolution: profile curve in XY plane revolved around Y (required technique #1).
-buildRevolutionGeometry({ profile /* Curve<Vector2> */, profileSegments, radialSegments,
-                          phiStart = 0, phiLength = 2π }) → BufferGeometry
+buildRevolutionGeometry({ profile /* CurvePath<Vector2> */, segmentsPerCurve = 12, radialSegments = 32 })
+    → BufferGeometry
 ```
 
 Implementation rules:
@@ -406,7 +392,7 @@ double-click recentres (`PILOT_LOOK` in `cameras.js`).
 
 ### 5.8 Hangar and environment (`hangar/hangar.js`, `hangar/platform.js`, `scene/space.js`)
 
-Implemented in iteration 1. The hangar and environment are **not** ship parts, so imported textures/models are allowed
+The hangar and environment are **not** ship parts, so imported textures/models are allowed
 here (the procedural-only rule applies to wings, thrusters and weapons).
 
 - Hangar: interior `HANGAR = { width: 40, depth: 48, height: 16, baySpacing: 6 }`, floor at `y = 0`, back wall at
@@ -427,7 +413,7 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
   (ship self-shadowing) plus a blurred **contact shadow** plane on the deck (the deck metal hides direct-light shadows).
   Only ship meshes cast (`shadows.enableOn(obj, { cast: true })` after every equip; they join layer 1 for the contact
   shadow). `shadowMap.autoUpdate = false`: anything that moves a caster must call `shadows.markDirty()` (gear, wings,
-  equip today; the crane and parts in transit later). Menu View → shadows: Off / Low / High.
+  equip, floor layout). Menu View → shadows: Off / Low / High.
 - Platform (`hangar/platform.js`): `PLATFORM = { size: 10, height: 0.6, railWidth: 0.6, deckHeight: 0.3 }`, centred at
   the origin. It has a recessed ribbed deck, perimeter rails with emissive side lamps, corner clamp blocks, a yellow floor outline, and a
   power console at `x ≈ -7.2` whose two cables are `TubeGeometry` swept along `CatmullRomCurve3`s. The fuselage attaches
@@ -451,7 +437,6 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
 - Lights are kept low so the white hull stays under the bloom threshold; only emissive parts glow.
 - View → `uv checker` swaps every mesh's material for a canvas checker (cells tinted by u/v and labelled), restored
   when off and re-applied on rebuild, to validate the generated UVs.
-- Still to add: a part type → variant picker if the brief needs one beyond the gallery.
 - Wireframe: `material.wireframe = true`, or overlay `LineSegments(new WireframeGeometry(geo))`.
 - Debug helpers: `VertexNormalsHelper` (addon), `AxesHelper`, `GridHelper`. A UV checker texture is useful for
   validating the UVs.

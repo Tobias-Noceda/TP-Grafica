@@ -75,12 +75,11 @@ The exact functions are listed in the register at the top of [`DECISIONS.md`](DE
 
 ## Documentation
 
-| File                                                       | Contents                                                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`AGENTS.md`](AGENTS.md)                                   | Architecture, conventions, file layout and the API of every module.      |
-| [`DECISIONS.md`](DECISIONS.md)                             | Technique usage register and the log of design decisions (D-001 …).      |
-| [`docs/menu-libraries.md`](docs/menu-libraries.md)         | Menu library note: Tweakpane (ours) vs dat.gui (course demo), see D-013. |
-| [`public/textures/CREDITS.md`](public/textures/CREDITS.md) | Texture sources and licences (Poly Haven, CC0).                          |
+| File                                                       | Contents                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`AGENTS.md`](AGENTS.md)                                   | Architecture, conventions, file layout and the API of every module. |
+| [`DECISIONS.md`](DECISIONS.md)                             | Technique usage register and the log of design decisions (D-001 …). |
+| [`public/textures/CREDITS.md`](public/textures/CREDITS.md) | Texture sources and licences (Poly Haven, CC0).                     |
 
 ## Stack
 

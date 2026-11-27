@@ -69,11 +69,10 @@ fins, cocking handle, pylon and magazine are primitives (allowed for details). N
 Every weapon fires along `+z` with `+y` up and is built for the left side. The right copy uses `scale.x = -1`. Three.js flips
 the face winding automatically for negative-determinant world matrices, so no `DoubleSide` is needed.
 
-### D-008 Some wings will expose hardpoints (deferred)
+### D-008 Wings expose a hardpoint
 
-Some wing variants (not all) will expose their own sockets (`userData.sockets`, e.g. a wing-tip weapon or thruster
-mount), for the X-wing look and a more interesting crane order. Placement resolves to the wing socket when the chosen
-wing has one, otherwise to the fuselage socket. Assembly order must then be wings → thrusters → weapons.
+Every wing variant exposes a top socket (`userData.sockets.top`, D-015), so weapons and thrusters can also sit on the
+wings. Assembly order is therefore wings → thrusters → weapons.
 
 ### D-009 Cover plates on unused sockets
 
@@ -96,15 +95,16 @@ Sockets are named by **where** they are, not by what they hold: `socket_nose_*`,
 (plus `socket_wing_*` for the wing roots). `HARDPOINTS` in `fuselage.js` groups them in mirrored L/R pairs and lists
 the part kinds each accepts:
 
-| Hardpoint | Sockets            | Accepts                           |
-| --------- | ------------------ | --------------------------------- |
-| `nose`    | `socket_nose_L/R`  | weapon                            |
-| `top`     | `socket_top_L/R`   | weapon, thruster                  |
-| `tail`    | `socket_tail_L/R`  | thruster                          |
-| wings     | from the wing part | weapon, thruster (planned, D-008) |
+| Hardpoint | Sockets            | Accepts                  |
+| --------- | ------------------ | ------------------------ |
+| `nose`    | `socket_nose_L/R`  | weapon                   |
+| `top`     | `socket_top_L/R`   | weapon, thruster         |
+| `tail`    | `socket_tail_L/R`  | thruster                 |
+| `rear`    | `socket_rear`      | thruster (D-019)         |
+| `wing`    | from the wing part | weapon, thruster (D-015) |
 
-A hardpoint holds one kind at a time (`loadout.equip` throws otherwise; the menu will have to prevent that choice once
-thrusters exist). Sockets keep the ship orientation, and each stores `outward` (hull normal, left-side frame). Part
+A hardpoint holds one kind at a time (`loadout.equip` throws otherwise, and the menu hides positions taken by the
+other kind). Sockets keep the ship orientation, and each stores `outward` (hull normal, left-side frame). Part
 builders take `{ outward }` and grow their pylon that way, so the same part stays upright on a side or a top
 hardpoint. Weapons do not accept the tail, because it faces backwards.
 
@@ -119,10 +119,8 @@ lower barrels were level with the canopy and looked aimed at the cabin; with the
 ### D-013 Menu: Tweakpane, top-right
 
 The UI uses Tweakpane 4 (allowed by the brief), whose default pane is fixed to the top-right corner. `app/menu.js`
-edits a plain `config` object and calls back into `main.js`. The options come from the variant registries and from
-`hardpointsFor(kind)`, so new variants and hardpoints show up without menu changes. It currently has Weapons → type
-(only `Machine gun`) and position (`Nose sides`, default, or `Top (rear)`). For the comparison with the course demo's
-dat.gui menu, see `docs/menu-libraries.md`.
+edits a plain `config` object and calls back into `main.js`. The options come from the variant maps and from
+`hardpointsFor(kind)`, so new variants and hardpoints show up without menu changes.
 
 ### D-014 X-wing S-foils: simple, squared panels
 
@@ -191,8 +189,8 @@ later as `quadBlock` (D-023).
 `src/parts/wings.js`, `weapons.js` and `thrusters.js` only expose the id → variant map (`wingVariants`,
 `weaponVariants`, `thrusterVariants`) that the loadout, menu and viewer read. Each variant is coded in its own
 descriptive file and exports its variant object (`label`, `defaults`, `paramSchema`, `build`, plus `opens` /
-`hardpoints` when it has them): `wings/xWingSFoils.js`, `wings/planeWing.js`, `wings/tieInterceptor.js`, `weapons/machineGun.js` and
-`propulsors/rearEngine.js`. Code shared by the variants of one kind goes in that folder's `common.js` (today
+`hardpoints` when it has them): `wings/xWingSFoils.js`, `wings/planeWing.js`, `wings/tieInterceptor.js`, `weapons/machineGun.js`,
+`weapons/minigun.js`, `propulsors/rearEngine.js` and `propulsors/quadBlock.js`. Code shared by the variants of one kind goes in that folder's `common.js` (today
 `wings/common.js`: root chord, fairing, top hardpoint; `weapons/common.js`: pylon, helpers; `propulsors/common.js`:
 engine nacelle, `radialRing`). A variant file reads its own local `defaults`, never the map,
 so the map can import every variant without circular imports. Adding a variant = new file + one line in the map.
@@ -251,7 +249,7 @@ Second weapon (`weaponVariants.minigun`, `weapons/minigun.js`), inspired by an M
 
 ### D-023 Thrusters: quad block on the rear, the engine also on top and on the wings
 
-- **`quadBlock`** (`propulsors/quadBlock.js`, `hardpoints: ['rear']` only, following `QUAD_THRUSTER_PLAN.md`):
+- **`quadBlock`** (`propulsors/quadBlock.js`, `hardpoints: ['rear']` only):
   a 2×2 block of square engines in a shared dark frame on the tail plate (1.1 × 0.8 m, inside the tail section). Each
   cell is one variable-shape sweep of a `roundedRectangle` (9 Béziers, seam mid-side) along a straight `LineCurve3`,
   split into intake / casing / nozzle runs with `vStart`/`vEnd`. The corner radius never reaches 0 (`MIN_CORNER`) nor

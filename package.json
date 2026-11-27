@@ -1,5 +1,5 @@
 {
-  "name": "template",
+  "name": "tp-final-grafica",
   "version": "1.0.0",
   "description": "Astillero orbital: procedural spaceship assembly in an orbital hangar (Three.js, TP Computación Gráfica ITBA)",
   "main": "index.js",
@@ -7,7 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite"
   },
-  "author": "",
+  "author": "Tobias Noceda",
   "license": "ISC",
   "dependencies": {
     "three": "^0.162.0",
