@@ -404,3 +404,40 @@ mode.
 - **The fade.** It shrinks and hides in 0.1 s.
 - **The minigun** also turns its cluster by one barrel (the existing `spinner`).
 - **Shadows.** The shadow map is re-rendered for 0.3 s after a shot, while the rotor turns.
+
+### D-030 Planet light and interior lights toggle
+
+The final brief asks for a directional light for the exterior (the planet) and a menu switch for the interior lights.
+
+- **Planet light** (`buildPlanetLight` in `scene/space.js`): one `DirectionalLight`, soft violet (`0xc8b8e8`), intensity
+  0.25. It keeps the planet's horizontal heading (+x, +z) but comes from 32° above the horizon: the planet sits below
+  the hangar, so its true direction would only light the ceiling from underneath. Walls do not block it and the polished
+  floor shows its highlight, so it stays a dim fill (at 0.9 it burned a bloom spot on the floor). No shadows.
+- **Toggle** (menu View → `interior lights`): hides the `interior-lights` group (the 5 point lights) and the shadow
+  spot, and sets `lampWarm.emissiveIntensity` to 0 so the lamp meshes stop glowing. The hemisphere (ambient), the
+  planet light and the cyan front frame stay on, so the hangar goes dark but readable, lit from the opening.
+
+### D-031 Ship textures, metric UVs, reflection map, dashboard
+
+- **Hull maps.** `hullPaint` and `hullRed` get the colour and normal maps of Poly Haven's `blue_metal_plate` (worn
+  painted panels). The diffuse was desaturated and brightened offline (mean ≈ 0.94), so the material tint still sets
+  the colours. Its roughness map (≈ 0.3) was too glossy for the matte hull (D-003), so the ARM file is not used. Tile
+  1.2 m (real 2.5 m) so seams show on the 1.5 m-wide hull.
+- **Metric UVs.** The sweep generators take `uvTileSize`: section and path arc lengths in metres (φ · mean radius for
+  revolutions). Primitives get `setBoxProjectedUVs` through `applyTiledUVs`, called at the end of each builder that uses
+  the hull materials. Without it, one tile would stretch over every face. Default UVs stay 0–1.
+- **Reflection map.** A `CubeCamera` renders the hangar once above the platform (ship and crane hidden) after all
+  textures load. The PMREM result is the `envMap` of `chrome`, `gunMetal` and `glass`. The matte paint keeps the
+  studio `scene.environment`: an env map also lights rough surfaces, and the warmer, darker hangar turned the hull tan.
+  The capture is static (the brief allows it), so it does not follow the interior lights toggle.
+- **Dashboard.** A canvas texture (radar, bar graph, two gauges, switches, status lamp) is both `map` and
+  `emissiveMap` of `materials.dashboard`, on a plane covering the dashboard face. It replaces the emissive boxes.
+
+### D-032 Wider shadow spot: floor shadows during transport
+
+The brief asks for floor shadows that show where the parts are while they are carried. The spot was 0.5 rad wide
+(≈ 8 m on the floor, fading from about half of that), and the floor layout starts at |x| ≈ 7 m, so pieces on the floor
+and at pick-up cast nothing (measured: no difference between shadows Off and Low under the floor wings). The cone is
+now 0.85 rad with penumbra 0.3 (full strength to ≈ 10 m, fading out at ≈ 17 m) and the shadow camera reaches 25 m. The
+same comparison now shows clear shadows under the floor wings. Shadow texels are coarser (≈ 3 cm at Low); the contact
+shadow still grounds the ship.

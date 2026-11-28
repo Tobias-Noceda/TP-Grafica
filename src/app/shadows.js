@@ -18,7 +18,7 @@ const CONTACT = { size: 10, height: 4, darkness: 1.6, blur: 2.5, opacity: 0.85 }
 /**
  * Minimal, cheap shadows for the ship, re-rendered **only when something moves** (`markDirty()`), never per frame:
  *
- * - **Spot shadow**: one ceiling `SpotLight` above the platform is the only shadow-casting light (a point light shadow
+ * - **Spot shadow**: one ceiling `SpotLight` above the platform, wide enough to cover the floor layout, is the only shadow-casting light (a point light shadow
  *   needs 6 renders, a spot one needs 1). It gives the ship's self-shadowing (wings on the hull, gear bays). The deck
  *   and walls are fully metallic, so direct-light shadows hardly show on them.
  * - **Contact shadow** (`addContactShadow`): the ship's depth seen from below, blurred, on a transparent plane over
@@ -33,16 +33,18 @@ export function setupShadows(renderer, scene, quality = 'low') {
 	renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 	renderer.shadowMap.autoUpdate = false;
 
-	// Above the platform centre, just under the ceiling beams, aimed straight down at the deck
-	const light = new THREE.SpotLight(0xffe2c0, 400, 0, 0.5, 0.6, 2);
+	// Above the platform centre, just under the ceiling beams, aimed straight down. The cone (0.85 rad, ≈ 17 m radius
+	// on the floor, full strength to ≈ 10 m) covers the floor layout too, so parts cast floor shadows from pick-up to
+	// mounting (a 0.5 rad cone only reached the platform).
+	const light = new THREE.SpotLight(0xffe2c0, 400, 0, 0.85, 0.3, 2);
 	light.name = 'shadow-spot';
 	light.position.set(0, HANGAR.height - 1, 0);
 	light.target.position.set(0, 0, 0);
 	scene.add(light, light.target);
 
-	// Tight depth range around the ship (deck at ~14.7 m) keeps the depth precision high
+	// Depth range from just under the crane to the floor at the cone's edge (15 m / cos 0.85 ≈ 23 m)
 	light.shadow.camera.near = 6;
-	light.shadow.camera.far = 18;
+	light.shadow.camera.far = 25;
 	light.shadow.bias = -0.0005;
 	light.shadow.normalBias = 0.03;
 

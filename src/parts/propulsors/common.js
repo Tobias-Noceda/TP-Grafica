@@ -41,7 +41,12 @@ export function buildEngineNacelle({ length, nozzleFlare }, materials, { adapter
 	for (const { material, profile } of runs) {
 		nacelle.add(
 			new THREE.Mesh(
-				buildRevolutionGeometry({ profile, segmentsPerCurve: 8, radialSegments: 48 }),
+				buildRevolutionGeometry({
+					profile,
+					segmentsPerCurve: 8,
+					radialSegments: 48,
+					uvTileSize: materials.tileSizes.hull,
+				}),
 				materials[material]
 			)
 		);

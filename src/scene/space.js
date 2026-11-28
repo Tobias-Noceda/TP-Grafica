@@ -36,6 +36,27 @@ export function buildSpace() {
 	};
 }
 
+// Planet light: tinted with the gas giant's warm bands, low intensity because the walls do not block it
+const PLANET_LIGHT = { color: 0xc8b8e8, intensity: 0.25, elevation: THREE.MathUtils.degToRad(32), distance: 40 };
+
+/**
+ * Exterior light reflected by the planet: a `DirectionalLight` coming in through the hangar opening. It keeps the
+ * planet's horizontal heading (+x, +z) but is raised above the horizon: the real planet sits below the hangar and
+ * would only light the ceiling from underneath, never the floor or the ship. Casts no shadows (the ceiling spot does).
+ * Returns the light; its target is at the origin (the platform) and must be added to the scene too.
+ */
+export function buildPlanetLight() {
+	const { color, intensity, elevation, distance } = PLANET_LIGHT;
+	const heading = new THREE.Vector3(PLANET.position.x, 0, PLANET.position.z).normalize();
+	const direction = heading.multiplyScalar(Math.cos(elevation)).setY(Math.sin(elevation));
+
+	const light = new THREE.DirectionalLight(color, intensity);
+	light.name = 'planet-light';
+	light.position.copy(direction.multiplyScalar(distance));
+	light.target.position.set(0, 0, 0);
+	return light;
+}
+
 /**
  * One star layer: `count` points spread uniformly on a radius-3000 sphere, with a fixed screen size (no size
  * attenuation) and slightly varied colours.

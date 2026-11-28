@@ -1,0 +1,10 @@
+{
+	"name": "run-tp-grafica-driver",
+	"private": true,
+	"type": "module",
+	"description": "Headless Chrome driver for app.html / piezas.html (agent tooling, not part of the app)",
+	"dependencies": {
+		"playwright-core": "^1",
+		"pngjs": "^7.0.0"
+	}
+}

@@ -13,8 +13,8 @@ fixed fuselage. Once assembled, the ship can be viewed from the pilot seat and i
 
 Two pages share the same geometry modules:
 
-| Page          | Purpose                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Page            | Purpose                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `app.html`    | Main scene: hangar, platform, crane, assembly sequence, menu, 7 cameras.                                                 |
 | `piezas.html` | Part viewer: pick part type and variant, toggle solid/wireframe, edit wing params, see the rebuild live. Orbital camera. |
 
@@ -26,11 +26,11 @@ Two pages share the same geometry modules:
 - Across all variants, the parts must include at least the following. **One use of each across the whole ship is
   enough.** Not every piece needs every technique: a piece's look comes first, and it uses the technique that fits it
   naturally (see `DECISIONS.md` §1):
-    1. A **surface of revolution** whose profile visibly changes radius and curvature. A bare cylinder, cone or sphere
-       does not count.
-    2. A **sweep along a curved path** that visibly changes direction, with sections **oriented along the path**.
-    3. A **variable-shape sweep**, where the section geometry itself changes along the path. Translating, rotating,
-       twisting or uniformly scaling the section does not count.
+  1. A **surface of revolution** whose profile visibly changes radius and curvature. A bare cylinder, cone or sphere
+     does not count.
+  2. A **sweep along a curved path** that visibly changes direction, with sections **oriented along the path**.
+  3. A **variable-shape sweep**, where the section geometry itself changes along the path. Translating, rotating,
+     twisting or uniformly scaling the section does not count.
 - Profiles, paths and generating shapes must use **Three.js curves** (Bézier, Catmull-Rom, …). The curves must visibly
   shape the result.
 - Every wing variant (3 of them) needs at least one **geometric parameter** that rebuilds the geometry, for example
@@ -43,15 +43,15 @@ Two pages share the same geometry modules:
 
 Three.js is required by the brief. It also matches the course content closely:
 
-| Need in the project                             | What Three.js provides                                                                                                                    | Theory source                                             |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Hierarchical models (crane, landing gear, ship) | Scene graph:`Object3D`/`Group`. A node is a coordinate system and an edge is a relative transform. World matrix = `M_parent · M_local`.   | `transformations/arbol de la escena`                      |
-| Affine transforms and composition               | `position`/`rotation`/`scale` → `obj.matrix = T·Rz·Ry·Rx·S`, `Matrix4.make*`, `matrixAutoUpdate`, Euler `rotation.order`, `Quaternion`    | `transformations/transformaciones 3D`                     |
-| Parametric curves                               | `CubicBezierCurve3`, `QuadraticBezierCurve3`, `CatmullRomCurve3`, `CurvePath`, 2D variants, `getPoint`/`getTangent`/`computeFrenetFrames` | `curves/introduccion a curvas`, `curves/curvas de Bezier` |
-| Custom meshes with our own normals and UVs      | `BufferGeometry` + `BufferAttribute` (`position`, `normal`, `uv`) + `setIndex`                                                            | `geometry/geometria`                                      |
-| Sweep and revolution surfaces                   | Built-ins (`LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `ParametricGeometry`, `ShapeGeometry`) plus room for a custom generator    | `geometry/implementacion de superficies`                  |
-| Cameras, controls, lights, materials, helpers   | `PerspectiveCamera`, `OrbitControls`, `PointerLockControls`, Phong/Standard materials, `GridHelper`, `AxesHelper`                         | `transformations/three.js - conceptos básicos`            |
-| Runs in the browser with no native toolchain    | WebGL renderer, ES modules, Vite dev server                                                                                               | —                                                         |
+| Need in the project                             | What Three.js provides                                                                                                                                      | Theory source                                                 |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Hierarchical models (crane, landing gear, ship) | Scene graph:`Object3D`/`Group`. A node is a coordinate system and an edge is a relative transform. World matrix = `M_parent · M_local`.              | `transformations/arbol de la escena`                        |
+| Affine transforms and composition               | `position`/`rotation`/`scale` → `obj.matrix = T·Rz·Ry·Rx·S`, `Matrix4.make*`, `matrixAutoUpdate`, Euler `rotation.order`, `Quaternion` | `transformations/transformaciones 3D`                       |
+| Parametric curves                               | `CubicBezierCurve3`, `QuadraticBezierCurve3`, `CatmullRomCurve3`, `CurvePath`, 2D variants, `getPoint`/`getTangent`/`computeFrenetFrames`     | `curves/introduccion a curvas`, `curves/curvas de Bezier` |
+| Custom meshes with our own normals and UVs      | `BufferGeometry` + `BufferAttribute` (`position`, `normal`, `uv`) + `setIndex`                                                                  | `geometry/geometria`                                        |
+| Sweep and revolution surfaces                   | Built-ins (`LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `ParametricGeometry`, `ShapeGeometry`) plus room for a custom generator            | `geometry/implementacion de superficies`                    |
+| Cameras, controls, lights, materials, helpers   | `PerspectiveCamera`, `OrbitControls`, `PointerLockControls`, Phong/Standard materials, `GridHelper`, `AxesHelper`                                 | `transformations/three.js - conceptos básicos`             |
+| Runs in the browser with no native toolchain    | WebGL renderer, ES modules, Vite dev server                                                                                                                 | —                                                            |
 
 **Where the built-ins fall short, and why we write our own sweep generator:**
 
@@ -91,7 +91,7 @@ piezas.html              part viewer entry
 public/textures/         imported PBR textures (Poly Haven, CC0) — see CREDITS.md
 src/
   app/main.js            renderer, scene, post-processing (bloom), loop, keyboard (SPACE pause, P fire, T, O, C, 1-7, arrows → crane); app modes (preview / assembling / flight), Generate/Complete/Reset, sim dt × speed
-  app/materials.js       texture loading + shared material library (hangar + ship materials)
+  app/materials.js       texture loading + shared material library (hangar + ship materials, hull maps, dashboard canvas)
   hangar/hangar.js       hangar shell, walls, ceiling, front frame, props, interior lights (HANGAR dimensions)
   hangar/platform.js     central assembly platform (PLATFORM dimensions, mountPoint on the deck)
   scene/space.js         starfield, procedural gas giant + atmosphere shaders
@@ -186,18 +186,19 @@ levelMatrices(pathCurve, levels, { closed = false, up = new Vector3(0,1,0), meth
 ### 5.3 Surface generators (`geometry/sweep.js`)
 
 ```js
-// Classic sweep: constant 2D shape placed at each level.
-buildSweepGeometry({ shape /* Curve<Vector2> | Vector2[] */, path /* Curve<Vector3> */,
-                     shapeSegments, pathSegments, closedShape = true, caps = true }) → BufferGeometry
-
-// Variable-shape sweep: section depends on v ∈ [0,1] (required technique #3).
-// shapeAt(v) MUST return the same number of sampled points for every v.
-buildVariableSweepGeometry({ shapeAt /* (v) => Curve<Vector2> */, path, shapeSegments, pathSegments, caps })
+// Variable-shape sweep: section depends on v ∈ [0,1] (required technique #3). With a constant shapeAt and a curved
+// path it is also the curved-path sweep (technique #2). Every section must have the same sub-curve count.
+buildVariableSweepGeometry({ shapeAt /* (v) => CurvePath<Vector2> */, path, segmentsPerCurve = 8, levels = 32,
+                             vStart = 0, vEnd = 1, caps = { start: true, end: true }, up, frameMethod = 'up',
+                             uvTileSize })
     → BufferGeometry
 
 // Surface of revolution: profile curve in XY plane revolved around Y (required technique #1).
-buildRevolutionGeometry({ profile /* Curve<Vector2> */, profileSegments, radialSegments,
-                          phiStart = 0, phiLength = 2π }) → BufferGeometry
+buildRevolutionGeometry({ profile /* CurvePath<Vector2> */, segmentsPerCurve = 12, radialSegments = 32, uvTileSize })
+    → BufferGeometry
+
+// UVs are 0–1 by default (the viewer's UV checker validates them). With `uvTileSize` (m) they are metric, for tiling
+// textures, and the geometry is flagged `userData.metricUVs`.
 ```
 
 Implementation rules:
@@ -301,9 +302,7 @@ export const wingVariants = { xwing: xWingSFoils, plane: planeWing, tie: tieInte
 
 ### 5.5 Scene graph and hierarchy
 
-- **Crane** (implemented, D-026, ≥3 dependency levels): `runway rails (fixed, under the girders at x = ±15) → bridge
-(moves along Z) → trolley (moves along X) → hoist drum (rotates as cable pays out) → swing (pivot at the drum, pendulum sway) →
-cable (variable length, `HOIST` 1.5–10.9 m) + magnet → attachPoint / cameraMount`. Underhung: it hangs below the
+- **Crane** (implemented, D-026, ≥3 dependency levels): `runway rails (fixed, under the girders at x = ±15) → bridge (moves along Z) → trolley (moves along X) → hoist drum (rotates as cable pays out) → swing (pivot at the drum, pendulum sway) → cable (variable length, `HOIST` 1.5–10.9 m) + magnet → attachPoint / cameraMount`. Underhung: it hangs below the
   girders; the magnet face reaches y = 0.2–9.6 (`CRANE_LIMITS.y`).
   Arrow keys drive it horizontally only (←/→ = ±x, ↑/↓ = ±z) through `crane.userData.setInput({ x, z })`;
   the hoist (1.2 m/s) is never driven manually, only by the assembly through `moveTo`; `update(dt)` ramps the speed
@@ -317,8 +316,8 @@ cable (variable length, `HOIST` 1.5–10.9 m) + magnet → attachPoint / cameraM
   0.2°. Precision placement: `setPrecision(on)` (35 % speed and acceleration) and `setSwingLock(on)` (sway no
   longer driven, decays at 6 /s, like a rigger's guide lines).
 - **Pick-up / drop-off** with `Object3D.attach(child)`, which reparents while keeping the world transform:
-    - grab: `crane.userData.attachPoint.attach(part)` (magnet face)
-    - release: `loadout.mountPiece(piece)` (socket.add + the recorded mount-local transform, cover hidden)
+  - grab: `crane.userData.attachPoint.attach(part)` (magnet face)
+  - release: `loadout.mountPiece(piece)` (socket.add + the recorded mount-local transform, cover hidden)
 - World queries: `getWorldPosition`, `getWorldQuaternion`, `localToWorld`, `worldToLocal`, `updateMatrixWorld(true)`
   before reading.
 - Use `Box3().setFromObject(obj)` to compute the safe lift height (above the fuselage and the parts already mounted).
@@ -369,24 +368,24 @@ LOWER_TO_APPROACH → INSERT → SETTLE_INSERT → RELEASE → RETRACT → (next
 - **App modes** (`main.js`, D-029): `'preview'` (configuration rebuilds the ship live; menu `pieces` list shows the
   floor layout) → Generate → `'assembling'` → when done → `'flight'` (ship locked; menu shows View and Reset only;
   `P` fires every gun, `T` gear and `O` S-foils still work) → Reset → `'preview'`.
-    - **Generate** rebuilds the pieces from the config, closes the wings, lays them on the floor and starts.
-    - **Complete** mounts every remaining piece and parks the crane.
-    - **Reset** (from assembling or flight) cancels, raises the magnet back to its park height (the crane has no
-      manual hoist), disposes every piece and stand and rebuilds the ship from the config on the platform (preview).
-    - While assembling, the Wings / Weapons / Thrusters folders are hidden and `O` is ignored.
+  - **Generate** rebuilds the pieces from the config, closes the wings, lays them on the floor and starts.
+  - **Complete** mounts every remaining piece and parks the crane.
+  - **Reset** (from assembling or flight) cancels, raises the magnet back to its park height (the crane has no
+    manual hoist), disposes every piece and stand and rebuilds the ship from the config on the platform (preview).
+  - While assembling, the Wings / Weapons / Thrusters folders are hidden and `O` is ignored.
 - A full run takes about 4.5–5.5 min at ×1 (≈ 50 s per piece), about 1.2 min at ×4.
 
 ### 5.7 Cameras (`app/cameras.js`)
 
-| Key | Camera         | Implementation hint                                                                                |
-| --- | -------------- | -------------------------------------------------------------------------------------------------- |
-| 1   | Hangar orbital | `OrbitControls`, target at the hangar centre                                                       |
-| 2   | Ship orbital   | `OrbitControls`, target at the fuselage world position                                             |
-| 3   | Crane orbital  | `OrbitControls` around the magnet, target and camera carried along with it every frame             |
+| Key | Camera         | Implementation hint                                                                                    |
+| --- | -------------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | Hangar orbital | `OrbitControls`, target at the hangar centre                                                         |
+| 2   | Ship orbital   | `OrbitControls`, target at the fuselage world position                                               |
+| 3   | Crane orbital  | `OrbitControls` around the magnet, target and camera carried along with it every frame               |
 | 4   | Pilot          | `PerspectiveCamera` added to `fuselage.pilotCameraAnchor`, looking at the dashboard and windshield |
-| 5   | Ship chase     | Offset behind the ship in its local frame (`localToWorld`), smoothed with lerp                     |
-| 6   | First person   | `PointerLockControls` + WASD, Y clamped to eye height                                              |
-| 7   | Crane magnet   | Child of the crane's `cameraMount` at the centre of the magnet face, looking down (rides the sway) |
+| 5   | Ship chase     | Offset behind the ship in its local frame (`localToWorld`), smoothed with lerp                       |
+| 6   | First person   | `PointerLockControls` + WASD, Y clamped to eye height                                                |
+| 7   | Crane magnet   | Child of the crane's `cameraMount` at the centre of the magnet face, looking down (rides the sway)   |
 
 `C` cycles through the cameras. On resize, update the `aspect` of **every** perspective camera and call
 `updateProjectionMatrix()`. Enable only the active camera's controls.
@@ -414,18 +413,26 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
   panels, ceiling beams, two longitudinal girders at `x = ±craneRailX = ±15` (the crane runway), cyan-lit front frame.
 - Textures: Poly Haven PBR sets loaded in `materials.js`. Boxes get world-scale UVs (`setBoxProjectedUVs`), so one
   material tiles consistently at its real-world `tileSize` regardless of mesh dimensions.
+- Ship materials (D-031): `hullPaint` / `hullRed` carry a colour + normal map (`blue_metal_plate`, desaturated) at
+  `tileSizes.hull`. Every builder that uses them passes `uvTileSize` to its sweeps and ends with
+  `applyTiledUVs(root, [hullPaint, hullRed], tileSizes.hull)` (`geometry/uv.js`) for the primitives; new parts must do
+  the same. `chrome`, `gunMetal` and `glass` get a static reflection map of the hangar (`captureReflections` in
+  `main.js`, once all textures load). The dashboard face is a canvas texture (`materials.dashboard`, map + emissive).
 - Planet: `SphereGeometry` + `ShaderMaterial` with its own sun direction (so it does not light the hangar interior);
   equirectangular gas-giant texture generated on a canvas with domain-warped `ImprovedNoise` sampled on the unit
   sphere (seamless). Atmosphere: larger back-face shell, additive fresnel glow.
 - Camera looking towards `+z` sees **`+x` on the left** of the screen — the planet sits at `+x` for the lower-left framing.
 - Starfield: two `THREE.Points` layers on a radius-3000 sphere with `sizeAttenuation: false`.
 - Lighting: `HemisphereLight` + 5 `PointLight`s (physical units, r155+): 2 on the ceiling on the ship's centre line
-  (`x = 0`, above its tail and nose at `z = ±4`), plus one each on the left, right and back walls. Keep the real-light count low for performance, and add lamps as emissive meshes
+  (`x = 0`, above its tail and nose at `z = ±4`), plus one each on the left, right and back walls. The point lights
+  sit in the `interior-lights` group; menu View → `interior lights` switches them, the shadow spot and the `lampWarm`
+  glow off (D-030). A dim `DirectionalLight` from the planet (`buildPlanetLight` in `scene/space.js`) comes in through
+  the opening. Keep the real-light count low for performance, and add lamps as emissive meshes
   instead. `RoomEnvironment` PMREM is set as `scene.environment` for metal reflections. Emissive lamp meshes + `UnrealBloomPass` give the glow; `OutputPass` applies ACES tone mapping.
   Custom `ShaderMaterial`s include `<tonemapping_fragment>` and `<colorspace_fragment>`.
-- Shadows (`app/shadows.js`, D-025): one ceiling `SpotLight` above the platform is the only shadow caster light
-  (ship self-shadowing) plus a blurred **contact shadow** plane on the deck (the deck metal hides direct-light shadows).
-  Only ship meshes cast (`shadows.enableOn(obj, { cast: true })` after every equip; they join layer 1 for the contact
+- Shadows (`app/shadows.js`, D-025, D-032): one ceiling `SpotLight` above the platform, wide enough to cover the
+  floor layout, is the only shadow caster light (ship self-shadowing, floor shadows of the parts) plus a blurred **contact shadow** plane on the deck (the deck metal hides direct-light shadows).
+  Only ship meshes and parts cast (`shadows.enableOn(obj, { cast: true })` after every equip; they join layer 1 for the contact
   shadow). `shadowMap.autoUpdate = false`: anything that moves a caster must call `shadows.markDirty()` (gear, wings,
   equip today; the crane and parts in transit later). Menu View → shadows: Off / Low / High.
 - Platform (`hangar/platform.js`): `PLATFORM = { size: 10, height: 0.6, railWidth: 0.6, deckHeight: 0.3 }`, centred at
@@ -458,15 +465,15 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
 
 ## 6. Theory → code map
 
-| Theory file                                                     | Concepts to apply                                                                                                                           |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geometry/geometria.pdf`                                        | `BufferGeometry`, attributes, index buffers, CCW order, flat vs smooth normals, `side`, `wireframe`                                         |
-| `geometry/implementacion de superficies.pdf`                    | Levels, level matrix`[N B T P]`, triangle strips, revolution as a sweep, built-in surface classes, `mergeGeometries`                        |
-| `curves/introduccion a curvas.pdf`                              | Control points, interpolation vs approximation, local vs global control, parametric form                                                    |
-| `curves/curvas de Bezier.pdf`                                   | De Casteljau, Bernstein bases, tangent = derivative, C0/C1 concatenation, discretisation                                                    |
-| `transformations/transformaciones 3D.pdf`                       | T/R/S matrices, homogeneous coordinates, composition order,`matrixAutoUpdate`, Euler order, gimbal lock                                     |
+| Theory file                                                        | Concepts to apply                                                                                                                               |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geometry/geometria.pdf`                                         | `BufferGeometry`, attributes, index buffers, CCW order, flat vs smooth normals, `side`, `wireframe`                                       |
+| `geometry/implementacion de superficies.pdf`                     | Levels, level matrix`[N B T P]`, triangle strips, revolution as a sweep, built-in surface classes, `mergeGeometries`                        |
+| `curves/introduccion a curvas.pdf`                               | Control points, interpolation vs approximation, local vs global control, parametric form                                                        |
+| `curves/curvas de Bezier.pdf`                                    | De Casteljau, Bernstein bases, tangent = derivative, C0/C1 concatenation, discretisation                                                        |
+| `transformations/transformaciones 3D.pdf`                        | T/R/S matrices, homogeneous coordinates, composition order,`matrixAutoUpdate`, Euler order, gimbal lock                                       |
 | `transformations/arbol de la escena - 2 ejemplos prácticos.pdf` | Scene graph, local coordinate systems and pivots, subtrees (wheel/train/arm), kinematic chain,`clone()`, `mergeGeometries` for static parts |
-| `transformations/three.js - concepto básicos.pdf`               | Renderer/Scene/Camera, Mesh = Geometry + Material, lights, perspective vs orthographic, helpers                                             |
+| `transformations/three.js - concepto básicos.pdf`               | Renderer/Scene/Camera, Mesh = Geometry + Material, lights, perspective vs orthographic, helpers                                                 |
 
 ## 7. Pitfalls checklist
 

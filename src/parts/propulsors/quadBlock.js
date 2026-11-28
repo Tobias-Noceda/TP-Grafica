@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { bezierChain2, roundedRectangle } from '../../geometry/curves.js';
 import { buildRevolutionGeometry, buildVariableSweepGeometry } from '../../geometry/sweep.js';
+import { applyTiledUVs } from '../../geometry/uv.js';
 import { radialRing } from './common.js';
 
 const defaults = { length: 0.8, roundness: 1, nozzleFlare: 1.05, gap: 0.04 };
@@ -77,6 +78,8 @@ function buildQuadBlock(params, materials, { outward = new THREE.Vector3(0, 0, -
 
 	nacelle.add(buildFrame(gap, materials));
 
+	// Tiling hull texture: metric UVs on the primitives (the sweeps already have them)
+	applyTiledUVs(block, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return block;
 }
 
@@ -136,6 +139,7 @@ function buildCell({ a, b }, exit, length, gap, materials) {
 			vEnd: to / length,
 			caps: { start: false, end: false },
 			up,
+			uvTileSize: materials.tileSizes.hull,
 		});
 		const mesh = new THREE.Mesh(geometry, materials[material]);
 		// Tagged so the part viewer can show the technique on its own
@@ -158,6 +162,7 @@ function buildCell({ a, b }, exit, length, gap, materials) {
 			levels: 1,
 			caps: { start: true, end: true },
 			up,
+			uvTileSize: materials.tileSizes.hull,
 		});
 		meshes.push(new THREE.Mesh(geometry, materials[material]));
 	}

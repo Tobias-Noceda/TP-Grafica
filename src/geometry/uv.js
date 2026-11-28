@@ -36,3 +36,21 @@ export function setBoxProjectedUVs(geometry, tileSize) {
 	uv.needsUpdate = true;
 	return geometry;
 }
+
+/**
+ * Gives every mesh under `root` drawn with one of `materials` metric UVs for a tiling texture of `tileSize` metres:
+ * box-projected (`setBoxProjectedUVs`) unless its geometry already has them (`userData.metricUVs`, set by the sweep
+ * generators when called with `uvTileSize`). Idempotent, so shared geometries are fine.
+ */
+export function applyTiledUVs(root, materials, tileSize) {
+	root.traverse((mesh) => {
+		if (!mesh.isMesh) return;
+		const meshMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+		if (!meshMaterials.some((material) => materials.includes(material))) return;
+		const { geometry } = mesh;
+		if (geometry.userData.metricUVs) return;
+		setBoxProjectedUVs(geometry, tileSize);
+		geometry.userData.metricUVs = true;
+	});
+	return root;
+}

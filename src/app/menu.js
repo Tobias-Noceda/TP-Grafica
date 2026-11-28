@@ -7,7 +7,7 @@ import { ALL_HARDPOINTS, PART_KINDS, hardpointsFor } from './loadout.js';
  * `onWingChange()` (type or geometric params), `onWingToggle()` (open/close button), `onWeaponChange()` and
  * `onThrusterChange()`. The assembly folder edits `config.assembly.layout` ('ship' | 'floor') and calls
  * `onLayoutChange(value)`. The view folder edits `config.view`: `onCameraChange(index)` (options from `cameraOptions`,
- * `{ label: index }`) and `onShadowsChange(level)`. The assembly folder also has Generate / Pause / Complete / Reset
+ * `{ label: index }`), `onShadowsChange(level)` and `onLightsChange(on)` (interior lights). The assembly folder also has Generate / Pause / Complete / Reset
  * buttons (`onGenerate`, `onTogglePause`, `onComplete`, `onReset`), a `config.assembly.speed` list and a status monitor.
  * Returns `{ pane, refresh(), setMode({ mode, paused }) }`: call `refresh()` after changing `config.view.camera` from
  * the keyboard, and `setMode` when the app mode ('preview' | 'assembling' | 'flight') or the pause state changes.
@@ -27,6 +27,7 @@ export function createMenu(
 		cameraOptions,
 		onCameraChange,
 		onShadowsChange,
+		onLightsChange,
 	}
 ) {
 	const pane = new Pane({ title: 'Astillero orbital' });
@@ -38,6 +39,9 @@ export function createMenu(
 	view.addBinding(config.view, 'shadows', {
 		options: { Off: 'off', Low: 'low', High: 'high' },
 	}).on('change', (event) => onShadowsChange(event.value));
+	view.addBinding(config.view, 'lights', { label: 'interior lights' }).on('change', (event) =>
+		onLightsChange(event.value)
+	);
 
 	const assembly = pane.addFolder({ title: 'Assembly' });
 	const generateButton = assembly.addButton({ title: 'Generate' });

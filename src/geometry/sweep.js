@@ -10,11 +10,16 @@ import { levelMatrices, levelParams } from './frames.js';
  * - Normals are the 2D profile normals rotated with the level, not estimated from neighbours, so Bézier knots in the
  *   profile keep hard edges (each knot is sampled twice by `sampleShape`).
  * - The seam column (φ = 0 and φ = 2π) is duplicated so UVs do not smear: u = φ fraction, v = profile arc length.
+ *   With `uvTileSize` (metres) they are metric instead, for tiling textures: u = φ · mean radius, v = profile arc
+ *   length, both divided by `uvTileSize`.
  * - Draw the profile with increasing y on the outer surface; segments drawn downwards face the axis (e.g. a bore).
  */
-export function buildRevolutionGeometry({ profile, segmentsPerCurve = 12, radialSegments = 32 }) {
-	const { points, normals, u } = sampleShape(profile, segmentsPerCurve);
+export function buildRevolutionGeometry({ profile, segmentsPerCurve = 12, radialSegments = 32, uvTileSize }) {
+	const { points, normals, u, length } = sampleShape(profile, segmentsPerCurve);
 	const ring = radialSegments + 1;
+	const meanRadius = points.reduce((sum, point) => sum + Math.abs(point.x), 0) / points.length;
+	const uScale = uvTileSize ? (2 * Math.PI * meanRadius) / uvTileSize : 1;
+	const vScale = uvTileSize ? length / uvTileSize : 1;
 
 	const positions = [];
 	const normalValues = [];
@@ -29,7 +34,7 @@ export function buildRevolutionGeometry({ profile, segmentsPerCurve = 12, radial
 			const cos = Math.cos(phi);
 			positions.push(point.x * sin, point.y, point.x * cos);
 			normalValues.push(normal.x * sin, normal.y, normal.x * cos);
-			uvs.push(j / radialSegments, u[k]);
+			uvs.push((j / radialSegments) * uScale, u[k] * vScale);
 		}
 	});
 
@@ -50,6 +55,7 @@ export function buildRevolutionGeometry({ profile, segmentsPerCurve = 12, radial
 	geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normalValues, 3));
 	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
 	geometry.setIndex(indices);
+	geometry.userData.metricUVs = Boolean(uvTileSize);
 	return geometry;
 }
 
@@ -63,7 +69,8 @@ export function buildRevolutionGeometry({ profile, segmentsPerCurve = 12, radial
  * - Normals: (M · section tangent) × ∂P/∂v, with ∂P/∂v by central differences across levels, oriented like the
  *   rotated section normal. Unlike rotating the 2D normal alone, this stays correct when the section changes along
  *   the path, and knots (sampled twice by `sampleShape`) keep hard edges.
- * - UVs: u = section arc length (seam duplicated), v = path parameter (arc length).
+ * - UVs: u = section arc length (seam duplicated), v = path parameter (arc length). With `uvTileSize` (metres) they
+ *   are metric instead, for tiling textures: section and path arc lengths in metres divided by `uvTileSize`.
  * - `caps.start` / `caps.end`: flat caps triangulated with `ShapeUtils.triangulateShape`, own vertices, normals ∓T.
  */
 export function buildVariableSweepGeometry({
@@ -76,6 +83,7 @@ export function buildVariableSweepGeometry({
 	caps = { start: true, end: true },
 	up,
 	frameMethod = 'up',
+	uvTileSize,
 }) {
 	const vs = levelParams(levels).map((t) => THREE.MathUtils.lerp(vStart, vEnd, t));
 	const matrices = levelMatrices(path, vs, { up, method: frameMethod });
@@ -84,6 +92,8 @@ export function buildVariableSweepGeometry({
 	if (sections.some((section) => section.points.length !== count)) {
 		throw new Error('buildVariableSweepGeometry: every section must have the same vertex count');
 	}
+
+	const pathScale = uvTileSize ? path.getLength() / uvTileSize : 1;
 
 	const rings = sections.map(({ points }, j) =>
 		points.map((p) => new THREE.Vector3(p.x, p.y, 0).applyMatrix4(matrices[j]))
@@ -103,7 +113,8 @@ export function buildVariableSweepGeometry({
 
 	for (let j = 0; j <= last; j++) {
 		rotation.setFromMatrix4(matrices[j]);
-		const { normals: sectionNormals, u } = sections[j];
+		const { normals: sectionNormals, u, length } = sections[j];
+		const uScale = uvTileSize ? length / uvTileSize : 1;
 		for (let i = 0; i < count; i++) {
 			const n2 = sectionNormals[i];
 			// Section tangent from its normal: n = (ty, -tx) → t = (-ny, nx)
@@ -118,7 +129,7 @@ export function buildVariableSweepGeometry({
 			const p = rings[j][i];
 			positions.push(p.x, p.y, p.z);
 			normals.push(normal.x, normal.y, normal.z);
-			uvs.push(u[i], vs[j]);
+			uvs.push(u[i] * uScale, vs[j] * pathScale);
 		}
 	}
 
@@ -161,7 +172,8 @@ export function buildVariableSweepGeometry({
 			const p = rings[j][indexOf[k]];
 			positions.push(p.x, p.y, p.z);
 			normals.push(capNormal.x, capNormal.y, capNormal.z);
-			uvs.push((point.x - box.min.x) / (size.x || 1), (point.y - box.min.y) / (size.y || 1));
+			if (uvTileSize) uvs.push((point.x - box.min.x) / uvTileSize, (point.y - box.min.y) / uvTileSize);
+			else uvs.push((point.x - box.min.x) / (size.x || 1), (point.y - box.min.y) / (size.y || 1));
 		});
 
 		// The end cap (+T) must be CCW in section coordinates, the start cap (-T) CW
@@ -177,5 +189,6 @@ export function buildVariableSweepGeometry({
 	geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
 	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
 	geometry.setIndex(indices);
+	geometry.userData.metricUVs = Boolean(uvTileSize);
 	return geometry;
 }

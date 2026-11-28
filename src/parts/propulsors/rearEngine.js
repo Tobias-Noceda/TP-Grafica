@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { bezierChain2 } from '../../geometry/curves.js';
 import { buildRevolutionGeometry } from '../../geometry/sweep.js';
+import { applyTiledUVs } from '../../geometry/uv.js';
 import { buildEngineNacelle } from './common.js';
 
 const defaults = { length: 0.9, nozzleFlare: 1 };
@@ -71,7 +72,12 @@ function buildRearEngine(params, materials, { outward = new THREE.Vector3(0, 0, 
 	const nacelle = buildEngineNacelle({ length: length / scale, nozzleFlare }, materials, { adapter: false });
 	nacelle.add(
 		new THREE.Mesh(
-			buildRevolutionGeometry({ profile: noseProfile(), segmentsPerCurve: 12, radialSegments: 48 }),
+			buildRevolutionGeometry({
+				profile: noseProfile(),
+				segmentsPerCurve: 12,
+				radialSegments: 48,
+				uvTileSize: materials.tileSizes.hull,
+			}),
 			materials.hullPaint
 		)
 	);
@@ -84,6 +90,8 @@ function buildRearEngine(params, materials, { outward = new THREE.Vector3(0, 0, 
 	if (toPairCentre) nacelle.position.add(toPairCentre);
 	engine.add(nacelle);
 
+	// Tiling hull texture: metric UVs on the primitives (the revolutions already have them)
+	applyTiledUVs(engine, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return engine;
 }
 

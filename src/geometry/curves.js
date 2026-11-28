@@ -20,7 +20,8 @@ export function bezierChain2(points) {
  * The normal of tangent (dx, dy) is (dy, -dx): the right-hand side of the direction of travel. For a revolution
  * profile drawn with increasing y, that is the side facing away from the axis.
  *
- * Returns `points`, unit `normals` and `u` (arc-length fraction along the whole path), all with the same length.
+ * Returns `points`, unit `normals` and `u` (arc-length fraction along the whole path), all with the same length, plus
+ * the total arc `length`.
  */
 export function sampleShape(curvePath, segmentsPerCurve) {
 	const points = [];
@@ -41,7 +42,7 @@ export function sampleShape(curvePath, segmentsPerCurve) {
 		}
 	}
 
-	return { points, normals, u: lengths.map((l) => l / (length || 1)) };
+	return { points, normals, u: lengths.map((l) => l / (length || 1)), length };
 }
 
 /**
