@@ -69,7 +69,7 @@ export function createMaterials(renderer) {
 			color: 0x6f747b,
 			roughness: 0.3,
 			metalness: 0.2,
-			envMapIntensity: 0.6,
+			envMapIntensity: 1.0,
 		}),
 
 		wall: new THREE.MeshStandardMaterial({

@@ -15,8 +15,9 @@ const STARS_RADIUS = 3000;
 const SUN_DIRECTION = new THREE.Vector3(-0.7, 0.45, -0.55).normalize();
 
 /**
- * Builds everything outside the hangar: starfield, gas giant and its atmosphere.
- * Returns the group plus an `update(dt)` function for the slow planet rotation.
+ * Builds everything outside the hangar: sky panorama, starfield, gas giant and its atmosphere.
+ * Returns the group, the `background` texture (set it as `scene.background`) and an `update(dt)` function for the slow
+ * planet rotation.
  */
 export function buildSpace() {
 	const space = new THREE.Group();
@@ -30,6 +31,7 @@ export function buildSpace() {
 
 	return {
 		group: space,
+		background: generateSkyTexture(),
 		update(dt) {
 			planet.userData.surface.rotation.y += PLANET.rotationSpeed * dt;
 		},
@@ -134,6 +136,116 @@ function buildPlanet() {
 
 	planet.userData.surface = surface;
 	return planet;
+}
+
+// Sky panorama: a faint Milky Way band (tilted great circle), nebula clouds and a dense field of faint stars
+const SKY = {
+	size: [4096, 2048], // star layer: one texel ≈ 1.8 px on screen at the default fov
+	cloudSize: [1024, 512], // clouds are smooth, so they are computed small and upscaled
+	bandNormal: new THREE.Vector3(0.35, 0.85, -0.4).normalize(),
+	bandWidth: 0.22,
+	stars: 9000,
+};
+
+/**
+ * Background sky as an equirectangular panorama (`EquirectangularReflectionMapping`), the "skybox" of the scene.
+ *
+ * - Clouds and the Milky Way band are 3D noise sampled on the unit sphere (like the planet), so there is no seam. They
+ *   are computed on a small canvas and upscaled with smoothing.
+ * - Thousands of faint 1-texel stars are scattered uniformly on the sphere (not per pixel, which would crowd the
+ *   poles), denser inside the band.
+ * - The brighter `THREE.Points` stars stay in front of it for crisp points at any resolution.
+ */
+function generateSkyTexture() {
+	const noise = new ImprovedNoise();
+	const fbm = (x, y, z, octaves) => {
+		let sum = 0;
+		let amplitude = 0.5;
+		let frequency = 1;
+		for (let o = 0; o < octaves; o++) {
+			sum += amplitude * noise.noise(x * frequency, y * frequency, z * frequency);
+			frequency *= 2;
+			amplitude *= 0.5;
+		}
+		return sum;
+	};
+
+	// Clouds and band on the small canvas
+	const [cloudW, cloudH] = SKY.cloudSize;
+	const clouds = document.createElement('canvas');
+	clouds.width = cloudW;
+	clouds.height = cloudH;
+	const cloudContext = clouds.getContext('2d');
+	const cloudImage = cloudContext.createImageData(cloudW, cloudH);
+
+	const deep = new THREE.Color(0x03040b);
+	const nebulaBlue = new THREE.Color(0x2a4f8f);
+	const nebulaViolet = new THREE.Color(0x6a3088);
+	const bandColor = new THREE.Color(0xa8a2c4);
+	const nebula = new THREE.Color();
+	const color = new THREE.Color();
+	const direction = new THREE.Vector3();
+
+	for (let py = 0; py < cloudH; py++) {
+		const theta = ((py + 0.5) / cloudH) * Math.PI;
+		const y = Math.cos(theta);
+		const ring = Math.sin(theta);
+		for (let px = 0; px < cloudW; px++) {
+			const phi = ((px + 0.5) / cloudW) * Math.PI * 2;
+			direction.set(ring * Math.cos(phi), y, ring * Math.sin(phi));
+			const { x, z } = direction;
+
+			const density = THREE.MathUtils.clamp(fbm(x * 2.2 + 7, y * 2.2, z * 2.2, 4) * 1.8 + 0.1, 0, 1);
+			const hue = THREE.MathUtils.clamp(fbm(x * 1.3, y * 1.3 + 4, z * 1.3, 2) + 0.5, 0, 1);
+			const across = direction.dot(SKY.bandNormal) / SKY.bandWidth;
+			const band = Math.exp(-across * across) * THREE.MathUtils.clamp(0.55 + fbm(x * 6, y * 6, z * 6, 3), 0, 1);
+
+			nebula.copy(nebulaBlue).lerp(nebulaViolet, hue);
+			color
+				.copy(deep)
+				.lerp(nebula, density * 0.7)
+				.lerp(bandColor, band * 0.45);
+
+			const offset = (py * cloudW + px) * 4;
+			cloudImage.data[offset] = color.r * 255;
+			cloudImage.data[offset + 1] = color.g * 255;
+			cloudImage.data[offset + 2] = color.b * 255;
+			cloudImage.data[offset + 3] = 255;
+		}
+	}
+	cloudContext.putImageData(cloudImage, 0, 0);
+
+	// Full-size canvas: upscaled clouds, then the stars
+	const [width, height] = SKY.size;
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext('2d');
+	context.imageSmoothingEnabled = true;
+	context.imageSmoothingQuality = 'high';
+	context.drawImage(clouds, 0, 0, width, height);
+	const image = context.getImageData(0, 0, width, height);
+	const data = image.data;
+
+	for (let i = 0; i < SKY.stars; i++) {
+		direction.randomDirection();
+		const inBand = Math.exp(-((direction.dot(SKY.bandNormal) / SKY.bandWidth) ** 2));
+		if (Math.random() > 0.35 + 0.65 * inBand) continue;
+		const u = (Math.atan2(direction.z, direction.x) / (Math.PI * 2) + 1) % 1;
+		const v = Math.acos(direction.y) / Math.PI;
+		const offset = (Math.min(height - 1, Math.floor(v * height)) * width + Math.floor(u * width)) * 4;
+		const level = 70 + Math.random() * 130;
+		const warm = Math.random() < 0.3;
+		data[offset] = Math.max(data[offset], level);
+		data[offset + 1] = Math.max(data[offset + 1], warm ? level * 0.92 : level);
+		data[offset + 2] = Math.max(data[offset + 2], warm ? level * 0.8 : level);
+	}
+	context.putImageData(image, 0, 0);
+
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.mapping = THREE.EquirectangularReflectionMapping;
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
 }
 
 /**

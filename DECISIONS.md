@@ -427,7 +427,7 @@ The final brief asks for a directional light for the exterior (the planet) and a
   revolutions). Primitives get `setBoxProjectedUVs` through `applyTiledUVs`, called at the end of each builder that uses
   the hull materials. Without it, one tile would stretch over every face. Default UVs stay 0–1.
 - **Reflection map.** A `CubeCamera` renders the hangar once above the platform (ship and crane hidden) after all
-  textures load. The PMREM result is the `envMap` of `chrome`, `gunMetal` and `glass`. The matte paint keeps the
+  textures load. The PMREM result is the `envMap` of `chrome`, `gunMetal`, `glass` and the hangar `floor` (D-033). The matte paint keeps the
   studio `scene.environment`: an env map also lights rough surfaces, and the warmer, darker hangar turned the hull tan.
   The capture is static (the brief allows it), so it does not follow the interior lights toggle.
 - **Dashboard.** A canvas texture (radar, bar graph, two gauges, switches, status lamp) is both `map` and
@@ -441,3 +441,20 @@ and at pick-up cast nothing (measured: no difference between shadows Off and Low
 now 0.85 rad with penumbra 0.3 (full strength to ≈ 10 m, fading out at ≈ 17 m) and the shadow camera reaches 25 m. The
 same comparison now shows clear shadows under the floor wings. Shadow texels are coarser (≈ 3 cm at Low); the contact
 shadow still grounds the ship.
+
+### D-033 Sky panorama and floor reflection map
+
+The final brief asks for a starry background "con skybox, panorama o técnica equivalente" and implies a reflection map
+on the floor ("puede ser estático").
+
+- **Sky panorama** (`generateSkyTexture` in `scene/space.js`): an equirectangular `CanvasTexture` set as
+  `scene.background` in both pages (`EquirectangularReflectionMapping`). Faint nebula clouds and a tilted Milky Way band
+  are 3D noise sampled on the unit sphere (no seam), computed at 1024×512 and upscaled. Then about 7000 faint stars, 1
+  texel each and denser in the band, are drawn at 4096×2048. At 2048 wide one texel spanned about 3.5 screen pixels
+  and the stars bloomed into blobs. The two `THREE.Points` layers stay in front as the bright, crisp stars. The
+  hangar reflection capture sees the sky through the opening.
+- **Floor reflection map**: the polished floor joins the `captureReflections` list, so it reflects the actual hangar
+  (lamp strips, columns, the opening) instead of the grey studio `RoomEnvironment`. That removed the studio's bright
+  glare patches. The floor is darker and warmer, so its `envMapIntensity` went from 0.6 to 1.0. The capture is
+  static and approximate (a cube map, not a planar mirror), as the brief allows. The dynamic planar reflection stays
+  an optional extra. The floor shadow check (D-032) gives the same result as before.

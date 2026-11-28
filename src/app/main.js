@@ -241,6 +241,7 @@ function buildScene() {
 	syncMenu();
 	space = buildSpace();
 	scene.add(space.group);
+	scene.background = space.background;
 	const planetLight = buildPlanetLight();
 	scene.add(planetLight, planetLight.target);
 
@@ -266,9 +267,11 @@ function buildScene() {
 
 /**
  * Static reflection map: a `CubeCamera` above the platform renders the hangar once (without the ship and the crane),
- * prefiltered with PMREM, and set as the `envMap` of the ship's metals and canopy glass, so they reflect the actual
- * hangar instead of the generic studio environment (`scene.environment`, kept for everything else). The matte paint
- * keeps the studio one: an env map also lights rough surfaces, and the warm, darker hangar turned the white hull tan.
+ * prefiltered with PMREM, and set as the `envMap` of the ship's metals, the canopy glass and the polished hangar floor,
+ * so they reflect the actual hangar (lamps, walls, the opening and the sky) instead of the generic studio environment
+ * (`scene.environment`, kept for everything else). Static, as the brief allows: it does not follow the ship, the crane
+ * or the interior lights toggle. The matte paint keeps the studio one: an env map also lights rough surfaces, and the
+ * warm, darker hangar turned the white hull tan.
  */
 function captureReflections(materials) {
 	const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
@@ -287,7 +290,7 @@ function captureReflections(materials) {
 	pmrem.dispose();
 	target.dispose();
 
-	for (const name of ['chrome', 'gunMetal', 'glass']) {
+	for (const name of ['chrome', 'gunMetal', 'glass', 'floor']) {
 		materials[name].envMap = envMap;
 		materials[name].needsUpdate = true;
 	}
