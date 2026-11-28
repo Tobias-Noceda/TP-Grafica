@@ -38,6 +38,11 @@ magnet, grabs it, lifts it above the ship, carries it to the socket and slides i
 Assembly folders are shown. When it finishes, the ship enters **flight mode**: it is locked, the menu shows only View
 and Reset, and `P` fires the guns (a muzzle spark; the minigun turns by one barrel).
 
+**Fly.** At the end of the assembly the front of the platform opens into a ramp and the view switches to the chase
+camera with a small HUD. Drive the ship down the ramp (`W`/`S` throttle, `A`/`D` steer), out through the hangar
+opening and fly it: the mouse aims, `A`/`D` roll. There are no walls outside, but past 300 m the ship is turned back.
+Reset brings it back to the platform.
+
 **Keys**
 
 | Key           | Action                                                                                 |
@@ -45,10 +50,13 @@ and Reset, and `P` fires the guns (a muzzle spark; the minigun turns by one barr
 | `1`–`7`, `C`  | Select / cycle cameras                                                                 |
 | `SPACE`       | Pause / continue the assembly                                                          |
 | `P`           | Fire the guns, hold for automatic fire (flight mode only)                              |
-| `T`           | Extend / retract the landing gear                                                      |
+| `T`           | Extend / retract the landing gear (locked down inside the hangar in flight)            |
 | `O`           | Open / close the X-wing S-foils (preview and flight mode)                              |
 | Arrows        | Drive the crane horizontally when no assembly is running (the hoist is automatic only) |
 | `WASD`, Shift | Walk / run in the first-person camera (click to lock the mouse, Esc to release)        |
+| `W` / `S`     | Flight: throttle up / down (ground -2 to 10 m/s, air 0 to 60 m/s)                      |
+| `A` / `D`     | Flight: steer on the ground, roll in the air                                           |
+| Mouse         | Flight, in the air: aim (pitch and yaw from the pointer offset from the screen centre) |
 
 **Cameras**
 

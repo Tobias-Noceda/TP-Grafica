@@ -387,7 +387,7 @@ Simulated results:
 ### D-029 Flight mode after the assembly, guns fire with P
 
 When the sequence finishes, the app enters **flight mode** instead of going back to the editable preview. Flight
-itself is not implemented yet. The assembled ship is locked: config edits are ignored, and the menu shows only View
+itself came later (extended by D-034). The assembled ship is locked: config edits are ignored, and the menu shows only View
 and Reset. `T` (gear) and `O` (S-foils) still work. **Reset** always returns to the start state, from a run or from
 flight: the ship is rebuilt from the config on the platform, with the parts menu live. There is no longer an "empty"
 mode.
@@ -456,3 +456,45 @@ on the floor ("puede ser estático").
   glare patches. The floor is darker and warmer, so its `envMapIntensity` went from 0.6 to 1.0. The capture is
   static and approximate (a cube map, not a planar mirror), as the brief allows. The dynamic planar reflection stays
   an optional extra. The floor shadow check (D-032) gives the same result as before.
+
+### D-034 Flight: ramp, taxi and free flight
+
+D-029 left the flight mode as a locked ship. The user wanted a flight experience before the deploy: drive the assembled
+ship off the platform, out of the hangar and fly it around. The model is smooth kinematics, not physics (no gravity, no
+lift, no collisions with the ship's parts): it has to look right and feel responsive, and the ship must never get
+stuck. All of it lives in `src/app/flight.js`, with the ramp in `hangar/platform.js`.
+
+- **Ramp phases.** When the assembly ends, `platform.userData.setRamp(t)` runs over 3 s (the platform front is a
+  `RAMP`: `width` 7.6 m, `length` 3.2 m, `hingeZ` at the front edge of the deck). First the front gate rail and the two
+  front corner clamps sink 1.4 m into the floor (`t` 0-0.35), then the plate slides out of the deck (0.3-0.7), then it
+  tilts about its hinge to the floor (0.65-1), `asin(0.3 / 3.2)` = 5.4 degrees. The flight starts on the chase camera
+  once the ramp is fully down. Reset closes it instantly.
+- **Wheel contact.** `groundHeight(x, z)` is the surface: deck height on the platform, a linear slope along the ramp
+  (only within its width) and 0 elsewhere. The ship's height is the mean of the heights under the nose gear (`z = +2.6`)
+  and the main gears (`z = -2.6`), and its pitch is the angle between those two points (eased), so it tilts over the
+  ramp lip and the wheels follow the slope. No suspension or per-wheel physics.
+- **Ground controls.** W/S set a target speed (-2 to 10 m/s, eased), A/D steer in proportion to speed. Steering is
+  locked while the rear gear is on the platform and ramp corridor, so the ship leaves straight. The ship cannot go back
+  on the ramp, and `|x| <= 11`.
+- **Ground to air.** When the nose gear passes the hangar opening (`z > 24`) the phase becomes `'air'` and the control
+  mapping blends in over 1.5 s (speed limits, throttle acceleration, yaw from A/D fading out as roll fades in). Speed is
+  always along the nose, so there is no drift.
+- **Air controls.** The user chose W/S throttle (0-60 m/s), the mouse to aim and A/D to roll. The mouse is a virtual
+  stick: the pointer offset from the screen centre, 8 % deadzone, squared, drives pitch and yaw rates; it is released
+  while a button is held, so dragging an orbit camera does not steer. A/D roll, and bank-to-turn coupling adds yaw
+  from the bank, so a roll alone turns the ship.
+- **Bounds and Reset.** Free once past the opening, with soft bounds instead of walls: past 300 m the ship is
+  turned back towards the hangar (400 m radius, the turn grows towards the limit). A keep-out box around the hangar
+  shell (active once the ship has been 15 m out) pushes it away and turns it, so it cannot fly back through the walls.
+  Anything else is solved with Reset: ship back on the `mountPoint`, ramp closed, gear down.
+- **Gear lock.** `T` cannot raise the gear until the ship is in the air and 3 m past the opening (HUD flash "Gear
+  locked inside the hangar"): folded wheels would sink into the floor. Lowering is always allowed, and in preview `T`
+  works as before.
+- **Camera tweaks.** The chase camera (5) eases its `up` vector to the ship's, so rolls and loops stay readable (it
+  equals world Y when level), and its smoothing is tight enough for 60 m/s. The ship orbital (2) follows the moving
+  ship. The exhaust glow follows the speed. The shadow map re-renders while the ship moves within 60 m of the hangar.
+- **Input sharing.** WASD is also the first-person walk (camera 6): while it is active, the flight ignores the keys and
+  the HUD is hidden.
+- **Dev handle.** In dev builds only (`import.meta.env.DEV`), `window.__astillero` has `flight()` (state),
+  `finishAssembly()` (mounts everything and skips the crane parking, which takes minutes in headless Chrome) and
+  `drive(seconds, input)`, which steps the flight for headless tests.

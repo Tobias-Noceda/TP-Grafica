@@ -90,45 +90,50 @@ EOF
 
 #### Flight
 
-After Complete the ramp opens (~3 s) and the ship can be driven:
+The dev build exposes `window.__astillero` (`flight()`, `finishAssembly()`, `drive(seconds, input)`). Headless, use it
+instead of waiting for the crane:
 
 ```bash
 node .claude/skills/run-tp-grafica/driver.mjs <<'EOF'
 open app
 wait 8000
 click Generate
-wait 3000
-click Complete
-wait 9000
-down KeyW
-wait 30000
-up KeyW
+eval window.__astillero.finishAssembly()
+wait 6000
+key Digit6
+eval JSON.stringify(window.__astillero.drive(2.6))
+wait 2500
 shot flight
 errors
 EOF
 ```
 
-SwiftShader renders about 1 fps and the sim clamps dt to 0.1 s, so headless the ship only moves a few metres. Check
-the full exit and flight in a real browser.
+`finishAssembly()` mounts everything and skips the crane parking. Wait about 6 s for the ramp to open. `drive(seconds,
+input)` steps the flight and returns its state. Camera 6 shows the platform front and the ramp (camera 1 looks from
+the back).
+
+Secondary, with real key input (`down` / `up`): after `click Complete` and `wait 9000`, `down KeyW`, `wait 30000`,
+`up KeyW`. SwiftShader renders about 1 fps and the sim clamps dt to 0.1 s, so headless the ship only moves a few
+metres. Check the full exit and flight in a real browser.
 
 ### Commands
 
-| Command                    | Does                                                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `open app` / `open piezas` | Loads `app.html` / `piezas.html` (or any path)                                                        |
-| `wait <ms>`                | Sleeps                                                                                                |
-| `key <Name>`               | Key press, Playwright names: `Digit1`…`Digit7` cameras, `KeyC`, `KeyT` gear, `KeyO` wings, `Space`    |
-| `down <Name>` / `up <Name>` | Hold / release a key (flight controls), e.g. `down KeyW` then `up KeyW`                              |
-| `mouse <x> <y>`            | Moves the pointer to viewport pixels (1400x850), e.g. the flight stick                                |
-| `click <title>`            | Tweakpane button: `Generate`, `Complete`, `Reset`, `Pause (SPACE)`, `Open / close (O)`, `Fire`        |
-| `toggle <label>`           | Tweakpane checkbox: `interior lights`, `wireframe`, `uv checker`, `normals`, `sweep only`             |
-| `select <label> <option>`  | Tweakpane list, option by visible text: `shadows Off`, `speed x4`, `pieces On the floor`, `type …`    |
-| `shot <name>`              | Screenshot to `out/<name>.png` (1400×850)                                                             |
-| `diff <a> <b>`             | Luminance drop from shot `a` to shot `b`. Prints max / mean / pixels > 10 and writes `out/a-vs-b.png` |
-| `status`                   | Prints the Assembly → status monitor                                                                  |
-| `fps [ms]`                 | Rendered frames per second                                                                            |
-| `eval <js>`                | Runs JS in the page and prints the result                                                             |
-| `errors`                   | Console errors and page errors so far (favicon 404 filtered)                                          |
+| Command                     | Does                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `open app` / `open piezas`  | Loads `app.html` / `piezas.html` (or any path)                                                        |
+| `wait <ms>`                 | Sleeps                                                                                                |
+| `key <Name>`                | Key press, Playwright names: `Digit1`…`Digit7` cameras, `KeyC`, `KeyT` gear, `KeyO` wings, `Space`    |
+| `down <Name>` / `up <Name>` | Hold / release a key (flight controls), e.g. `down KeyW` then `up KeyW`                               |
+| `mouse <x> <y>`             | Moves the pointer to viewport pixels (1400x850), e.g. the flight stick                                |
+| `click <title>`             | Tweakpane button: `Generate`, `Complete`, `Reset`, `Pause (SPACE)`, `Open / close (O)`, `Fire`        |
+| `toggle <label>`            | Tweakpane checkbox: `interior lights`, `wireframe`, `uv checker`, `normals`, `sweep only`             |
+| `select <label> <option>`   | Tweakpane list, option by visible text: `shadows Off`, `speed x4`, `pieces On the floor`, `type …`    |
+| `shot <name>`               | Screenshot to `out/<name>.png` (1400×850)                                                             |
+| `diff <a> <b>`              | Luminance drop from shot `a` to shot `b`. Prints max / mean / pixels > 10 and writes `out/a-vs-b.png` |
+| `status`                    | Prints the Assembly → status monitor                                                                  |
+| `fps [ms]`                  | Rendered frames per second                                                                            |
+| `eval <js>`                 | Runs JS in the page and prints the result                                                             |
+| `errors`                    | Console errors and page errors so far (favicon 404 filtered)                                          |
 
 Environment variables: `BASE_URL` (default `http://localhost:10001`), `OUT` (screenshot dir), `CHROME`.
 
@@ -141,7 +146,8 @@ watch the full crane assembly at speed (see Gotchas).
 
 - **SwiftShader renders at about 1 fps.** The crane clamps each step to 0.1 s (`src/app/crane.js`), so headless the
   assembly hardly moves: after 15 s at ×4 it is still at "Raising · Wing L". Use `click Complete` to get the
-  assembled ship. A transport (a part on the hook) can't practically be screenshotted headless.
+  assembled ship, or better `eval window.__astillero.finishAssembly()`: after `click Complete` the crane stays
+  "Parking" for minutes headless and the ramp only opens when it is done. A transport (a part on the hook) can't practically be screenshotted headless.
 - **Wait about 8 s after `open`.** Textures and the hangar reflection capture (`captureReflections`, run when every
   texture has loaded) only appear after that. Wait about 2.5 s after a camera key or toggle: at 1 fps, a shorter wait
   captures the previous frame.

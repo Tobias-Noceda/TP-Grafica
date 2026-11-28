@@ -93,11 +93,12 @@ src/
   app/main.js            renderer, scene, post-processing (bloom), loop, keyboard (SPACE pause, P fire, T, O, C, 1-7, arrows → crane); app modes (preview / assembling / flight), Generate/Complete/Reset, sim dt × speed
   app/materials.js       texture loading + shared material library (hangar + ship materials, hull maps, dashboard canvas)
   hangar/hangar.js       hangar shell, walls, ceiling, front frame, props, interior lights (HANGAR dimensions)
-  hangar/platform.js     central assembly platform (PLATFORM dimensions, mountPoint on the deck)
+  hangar/platform.js     central assembly platform (PLATFORM dimensions, mountPoint on the deck, front ramp: RAMP, groundHeight, setRamp)
   scene/space.js         sky panorama (equirect canvas background), starfield, procedural gas giant + atmosphere shaders, planet light
   app/crane.js           hierarchical underhung crane: bridge, trolley, hoist drum, swinging cable, magnet tip; manual
                          (arrows, horizontal only) and automatic drive (moveTo, precision, swing lock)
   app/assembly.js        state machine for the pick/lift/move/lower/insert/release sequence (§5.6)
+  app/flight.js          flight model of the finished ship: ground taxi on the ramp (wheel contact), air blend, mouse stick, soft bounds (D-034)
   app/cameras.js         7 cameras + switching
   app/menu.js            Tweakpane UI, top-right: View, Assembly (Generate, Pause, Complete, Reset, speed, status,
                          pieces preview), Wings, Weapons, Thrusters (hidden while assembling)
@@ -130,7 +131,7 @@ src/
 
 Status: `hangar/`, `scene/`, `app/main.js`, `app/materials.js`, `app/loadout.js`, `app/menu.js` (view, wings, weapons, thrusters),
 `app/cameras.js` (7 cameras), `app/shadows.js` (spot + contact shadow), `app/crane.js` (manual + automatic drive, hoist),
-`app/layout.js` (floor layout), `app/assembly.js` (assembly sequence),
+`app/layout.js` (floor layout), `app/assembly.js` (assembly sequence), `app/flight.js` (ramp, taxi, free flight),
 `geometry/uv.js`, `geometry/curves.js`, `geometry/frames.js`, `geometry/sweep.js` (revolution + variable sweep),
 `parts/fuselage.js`, `parts/landingGear.js`, `parts/sockets.js`, `parts/propulsors/` (rearEngine, quadBlock),
 `parts/weapons/` (machineGun, minigun), `parts/wings/` (xwing, plane, tie) with their maps and `viewer/main.js` (gallery) exist. The rest (caps module, constant sweep, registry) is still to be written.
@@ -367,7 +368,11 @@ LOWER_TO_APPROACH → INSERT → SETTLE_INSERT → RELEASE → RETRACT → (next
   live), or 0 when paused. While `'resetting'` they get the real dt. Cameras, gear and rendering always use the real dt.
 - **App modes** (`main.js`, D-029): `'preview'` (configuration rebuilds the ship live; menu `pieces` list shows the
   floor layout) → Generate → `'assembling'` → when done → `'flight'` (ship locked; menu shows View and Reset only;
-  `P` fires every gun, `T` gear and `O` S-foils still work) → Reset → `'preview'`.
+  `P` fires every gun, `T` gear and `O` S-foils still work) → Reset → `'preview'`. Flight (D-034): the platform front
+  opens into a ramp (3 s), then the chase camera takes over and the ship can be driven: W/S throttle, A/D steer on the
+  ground and roll in the air, the mouse aims (virtual stick) once past the hangar opening. `T` cannot raise the gear
+  until it is airborne and 3 m past the opening. Soft bounds at 300 m; Reset brings the ship back and closes the ramp.
+  A flight HUD shows speed and state. WASD is ignored (and the HUD hidden) in camera 6.
     - **Generate** rebuilds the pieces from the config, closes the wings, lays them on the floor and starts.
     - **Complete** mounts every remaining piece and parks the crane.
     - **Reset** (from assembling or flight) cancels, raises the magnet back to its park height (the crane has no
@@ -392,7 +397,7 @@ LOWER_TO_APPROACH → INSERT → SETTLE_INSERT → RELEASE → RETRACT → (next
 
 Implemented in `app/cameras.js` (`createCameras({ renderer, fuselage, crane, hint })`); the menu's View folder
 lists them too and follows the keys. Cameras 2 and 3 share `followOrbital` (orbit around a moving target, keeping the
-view offset; camera 3 re-tracks the magnet every frame). Camera 7 is fixed at the centre of the magnet face, looking down tilted 20° towards
+view offset; camera 3 re-tracks the magnet every frame; camera 2 follows the ship while it flies). The chase camera (5) eases its `up` vector to the ship's, so rolls stay readable. Camera 7 is fixed at the centre of the magnet face, looking down tilted 20° towards
 `+z` (screen up = `+z`, screen left = `+x`, same as the arrows); it inherits the bridge/trolley inertia and the
 pendulum sway, plus a small motor vibration scaled by crane speed (`CRANE_SHAKE`). Like the pilot camera it can be looked around
 with the mouse (`CRANE_LOOK`): drag turns it freely in yaw, pitch from straight down to 5° below the horizon (25° when
@@ -442,6 +447,9 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
   power console at `x ≈ -7.2` whose two cables are `TubeGeometry` swept along `CatmullRomCurve3`s. The fuselage attaches
   to `platform.userData.mountPoint`, an `Object3D` at the centre of the deck surface (`y = deckHeight = 0.3`). The
   gear wheels stand on the deck, between the ribs (the centre rib runs between the nose gear's twin wheels).
+  Front ramp (D-034): `RAMP` (width 7.6, length 3.2, `hingeZ`, `endZ`, angle about 5.4°), `groundHeight(x, z)` (deck, ramp
+  slope or floor, used by the flight's wheel contact) and `userData.setRamp(t)` (front gate rail and front clamps sink,
+  the plate slides out, then tilts to the floor).
 
 ### 5.9 Part viewer (`viewer/main.js`)
 
@@ -488,4 +496,5 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
 - [ ] Mirrored parts (negative scale) have the correct face winding.
 - [ ] No visible intersections between the crane, the parts and the ship during transport. Use a `Box3` safe height.
 - [ ] The animation uses `clock.getDelta()`. Pausing stops the assembly, but rendering and cameras keep running.
+- [ ] WASD is shared by camera 6 (first person) and the flight: the flight ignores it, and hides its HUD, while camera 6 is active.
 - [ ] `app.html` and `piezas.html` import the **same** `src/parts/*` builders.
