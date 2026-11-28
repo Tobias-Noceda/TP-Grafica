@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { applyTiledUVs } from '../geometry/uv.js';
 import { buildLandingGear } from './landingGear.js';
 import { buildPadCover, mountPart, unmountPart } from './sockets.js';
 
@@ -102,6 +103,8 @@ export function buildFuselage(materials) {
 		unmountPart: (socketName) => unmountPart(sockets[socketName]),
 	};
 
+	// Tiling hull texture: metric, box-projected UVs on the painted primitives
+	applyTiledUVs(fuselage, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return fuselage;
 }
 
@@ -275,13 +278,17 @@ function buildCockpit(materials) {
 	// Seat back behind the pilot (the cushion is inside the hull, in the sunken tub)
 	cockpit.add(place(box(0.46, 0.5, 0.08, materials.hullDark), 0, BODY.top + 0.25, -0.4));
 
-	// Dashboard tilted towards the pilot, with two screens and a status light on its face
+	// Dashboard tilted towards the pilot; its face (towards -z, the pilot) shows the instrument panel texture
 	const dashboard = place(box(0.5, 0.2, 0.1, materials.hullDark), 0, BODY.top + 0.14, 0.55);
 	dashboard.rotation.x = -0.5;
-	const faceZ = -0.051;
-	dashboard.add(place(box(0.16, 0.1, 0.005, materials.lampCool), -0.11, 0.02, faceZ));
-	dashboard.add(place(box(0.16, 0.1, 0.005, materials.lampCool), 0.11, 0.02, faceZ));
-	dashboard.add(place(box(0.04, 0.03, 0.005, materials.lampWarm), 0, -0.06, faceZ));
+	const { width, height } = materials.dashboard.map.image; // canvas: keep the drawing's aspect
+	const panelWidth = 0.48;
+	const panel = new THREE.Mesh(
+		new THREE.PlaneGeometry(panelWidth, (panelWidth * height) / width),
+		materials.dashboard
+	);
+	panel.rotation.y = Math.PI;
+	dashboard.add(place(panel, 0, 0, -0.051));
 	cockpit.add(dashboard);
 
 	return cockpit;

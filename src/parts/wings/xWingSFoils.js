@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { roundedRectangle } from '../../geometry/curves.js';
 import { buildVariableSweepGeometry } from '../../geometry/sweep.js';
+import { applyTiledUVs } from '../../geometry/uv.js';
 import { HARDPOINT_SPAN, ROOT_CENTER_Z, ROOT_CHORD, addTopHardpoint, buildFairing } from './common.js';
 
 const defaults = { span: 4 };
@@ -53,7 +54,7 @@ function buildXWing(params, materials) {
 		wing.add(pin);
 	}
 
-	const pieces = buildPanelGeometries(span).map(({ geometry, material }) => ({
+	const pieces = buildPanelGeometries(span, materials.tileSizes.hull).map(({ geometry, material }) => ({
 		geometry,
 		material: materials[material],
 	}));
@@ -83,6 +84,8 @@ function buildXWing(params, materials) {
 		},
 	};
 
+	// Tiling hull texture: metric UVs on the primitives (the sweeps already have them)
+	applyTiledUVs(wing, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return wing;
 }
 
@@ -123,7 +126,7 @@ function panelSection(t) {
  * thickness. Chord (2.0 → 1.5 m), its centre and thickness (0.16 → 0.08 m) change at different rates, so the section
  * shape changes along the span, not just its scale. Frames use `up` = +y: section x ↦ -z, section y ↦ +y.
  */
-function buildPanelGeometries(span) {
+function buildPanelGeometries(span, uvTileSize) {
 	const shapeAt = (v) => {
 		const { lead, trail, half } = panelSection(v);
 		const center = new THREE.Vector2(-(lead + trail) / 2, 0);
@@ -147,6 +150,7 @@ function buildPanelGeometries(span) {
 			vEnd: to,
 			caps,
 			up: new THREE.Vector3(0, 1, 0),
+			uvTileSize,
 		}),
 	}));
 }

@@ -1,5 +1,6 @@
-# Claude files
-.claude/
+# Claude files (the run skill in .claude/skills/ is tracked)
+.claude/*
+!.claude/skills/
 
 # IDE files
 .DS_Store

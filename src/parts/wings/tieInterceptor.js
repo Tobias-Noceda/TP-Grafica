@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bezierChain2 } from '../../geometry/curves.js';
 import { levelMatrices } from '../../geometry/frames.js';
 import { buildVariableSweepGeometry } from '../../geometry/sweep.js';
+import { applyTiledUVs } from '../../geometry/uv.js';
 import { addTopHardpoint } from './common.js';
 
 const defaults = { pylonLength: 2.3, span: 1.45, tipReach: 2.25, rearDepth: 1.1 };
@@ -84,6 +85,7 @@ function buildTieWing(params, materials) {
 			vEnd: to,
 			// The start cap closes the root, so the wing is not hollow when it is off the hull
 			caps: { start: Boolean(start), end: Boolean(end) },
+			uvTileSize: materials.tileSizes.hull,
 		});
 		const mesh = new THREE.Mesh(geometry, materials[material]);
 		// Tagged so the part viewer can show the technique on its own (the rest are details on top of it)
@@ -107,6 +109,8 @@ function buildTieWing(params, materials) {
 
 	wing.userData = { sockets: { top: socket }, support };
 
+	// Tiling hull texture: metric UVs on the primitives (the sweeps already have them)
+	applyTiledUVs(wing, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return wing;
 }
 

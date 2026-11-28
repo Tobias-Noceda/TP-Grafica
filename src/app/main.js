@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createMaterials } from './materials.js';
 import { buildHangar } from '../hangar/hangar.js';
 import { buildPlatform } from '../hangar/platform.js';
-import { buildSpace } from '../scene/space.js';
+import { buildPlanetLight, buildSpace } from '../scene/space.js';
 import { buildFuselage } from '../parts/fuselage.js';
 import { createLoadout, PART_KINDS } from './loadout.js';
 import { createFloorLayout } from './layout.js';
@@ -20,7 +20,7 @@ import { createAssembly } from './assembly.js';
 
 let container, renderer, scene, cameras, renderPass, composer, bloomPass, space, fuselage, loadout, shadows, menu;
 let crane, layout, assembly;
-let generate, reset, complete, togglePause;
+let generate, reset, complete, togglePause, setInteriorLights;
 let fireTimer = 0; // s left during which firing keeps re-rendering the shadows (minigun rotor turning)
 let triggerHeld = false; // P held down: automatic fire
 let nextShot = 0; // s until the next automatic shot
@@ -35,7 +35,7 @@ const config = {
 	wing: { variant: 'xwing', params: { ...PART_KINDS.wing.xwing.defaults } },
 	weapon: { variant: 'machineGun', hardpoint: 'nose' },
 	thruster: { variant: 'rearEngine', hardpoint: 'rear' },
-	view: { camera: 0, shadows: 'low' },
+	view: { camera: 0, shadows: 'low', lights: true },
 	// Where the pieces are (preview only), sequence speed (x1, x2, x4) and a status line for the menu
 	assembly: { layout: 'ship', speed: 1, status: 'Idle' },
 };
@@ -235,11 +235,65 @@ function buildScene() {
 		cameraOptions: Object.fromEntries(cameras.list.map(({ label }, i) => [`${i + 1}. ${label}`, i])),
 		onCameraChange: (index) => cameras.set(index),
 		onShadowsChange: (level) => shadows.setQuality(level),
+		onLightsChange: (on) => setInteriorLights(on),
 	});
 
 	syncMenu();
 	space = buildSpace();
 	scene.add(space.group);
+	scene.background = space.background;
+	const planetLight = buildPlanetLight();
+	scene.add(planetLight, planetLight.target);
+
+	// Interior lights: the hangar point lights, the ceiling shadow spot and the glow of the warm lamp meshes. The
+	// hemisphere and planet lights stay on, so the hangar is still visible, lit from the opening.
+	const interiorLights = scene.getObjectByName('interior-lights');
+	const lampGlow = materials.lampWarm.emissiveIntensity;
+	setInteriorLights = (on) => {
+		interiorLights.visible = on;
+		shadows.light.visible = on;
+		materials.lampWarm.emissiveIntensity = on ? lampGlow : 0;
+		shadows.markDirty();
+	};
+
+	// Once every texture has loaded, the ship materials get a reflection map of this hangar
+	let captured = false;
+	THREE.DefaultLoadingManager.onLoad = () => {
+		if (captured) return;
+		captured = true;
+		captureReflections(materials);
+	};
+}
+
+/**
+ * Static reflection map: a `CubeCamera` above the platform renders the hangar once (without the ship and the crane),
+ * prefiltered with PMREM, and set as the `envMap` of the ship's metals, the canopy glass and the polished hangar floor,
+ * so they reflect the actual hangar (lamps, walls, the opening and the sky) instead of the generic studio environment
+ * (`scene.environment`, kept for everything else). Static, as the brief allows: it does not follow the ship, the crane
+ * or the interior lights toggle. The matte paint keeps the studio one: an env map also lights rough surfaces, and the
+ * warm, darker hangar turned the white hull tan.
+ */
+function captureReflections(materials) {
+	const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+	const cubeCamera = new THREE.CubeCamera(0.1, 5000, target);
+	cubeCamera.position.set(0, 3, 0);
+
+	const hidden = [fuselage, crane].filter((object) => object.visible);
+	hidden.forEach((object) => (object.visible = false));
+	scene.add(cubeCamera);
+	cubeCamera.update(renderer, scene);
+	scene.remove(cubeCamera);
+	hidden.forEach((object) => (object.visible = true));
+
+	const pmrem = new THREE.PMREMGenerator(renderer);
+	const envMap = pmrem.fromCubemap(target.texture).texture;
+	pmrem.dispose();
+	target.dispose();
+
+	for (const name of ['chrome', 'gunMetal', 'glass', 'floor']) {
+		materials[name].envMap = envMap;
+		materials[name].needsUpdate = true;
+	}
 }
 
 /** Pushes the app mode and pause state to the menu (folder visibility, button titles). */

@@ -129,6 +129,7 @@ function buildScene() {
 
 	space = buildSpace();
 	scene.add(space.group);
+	scene.background = space.background;
 
 	const grid = new THREE.GridHelper(60, 60, 0x2f6f80, 0x1a2a33);
 	grid.material.transparent = true;

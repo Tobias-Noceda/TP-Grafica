@@ -91,10 +91,10 @@ piezas.html              part viewer entry
 public/textures/         imported PBR textures (Poly Haven, CC0) — see CREDITS.md
 src/
   app/main.js            renderer, scene, post-processing (bloom), loop, keyboard (SPACE pause, P fire, T, O, C, 1-7, arrows → crane); app modes (preview / assembling / flight), Generate/Complete/Reset, sim dt × speed
-  app/materials.js       texture loading + shared material library (hangar + ship materials)
+  app/materials.js       texture loading + shared material library (hangar + ship materials, hull maps, dashboard canvas)
   hangar/hangar.js       hangar shell, walls, ceiling, front frame, props, interior lights (HANGAR dimensions)
   hangar/platform.js     central assembly platform (PLATFORM dimensions, mountPoint on the deck)
-  scene/space.js         starfield, procedural gas giant + atmosphere shaders
+  scene/space.js         sky panorama (equirect canvas background), starfield, procedural gas giant + atmosphere shaders, planet light
   app/crane.js           hierarchical underhung crane: bridge, trolley, hoist drum, swinging cable, magnet tip; manual
                          (arrows, horizontal only) and automatic drive (moveTo, precision, swing lock)
   app/assembly.js        state machine for the pick/lift/move/lower/insert/release sequence (§5.6)
@@ -107,13 +107,14 @@ src/
   viewer/main.js         piezas.html entry (shares src/parts/*)
   geometry/
     uv.js                world-scale box-projected UVs for tiling textures on boxes
-    sweep.js             revolution + variable-shape sweep (caps included)
-    frames.js            level matrices from curves ('up' / parallel transport)
-    curves.js            bezierChain2, sampleShape, roundedRectangle
+    sweep.js             revolution + variable-shape sweep (implemented); constant sweep to add when needed
+    frames.js            level matrices from curves ('up' / parallel transport) (implemented)
+    caps.js              end caps via ShapeUtils triangulation
+    curves.js            bezierChain2, sampleShape (implemented); more factories as needed
   parts/
     fuselage.js          fixed X-wing style design (primitives only) + cockpit + pilot + sockets + 3 gears (tricycle)
     wings.js             wingVariants map only (3 variants, each with params)
-    wings/               one file per variant: xWingSFoils.js (variable-sweep S-foils), planeWing.js (variable sweep),
+    wings/               one file per variant: xWingSFoils.js (primitive S-foils), planeWing.js (variable sweep),
                          tieInterceptor.js (variable sweep: hull rectangle → wing outline),
                          common.js (root chord, fairing, top hardpoint shared by the wings)
     thrusters.js         thrusterVariants map only (2 variants, body + exhaust zone)
@@ -124,25 +125,35 @@ src/
                          barrels + housing, curved-sweep feed chute, wing/top only), common.js (pylon, helpers)
     landingGear.js       hierarchical (strut → knee → lowerLeg → wheel), setDeploy(t)
     sockets.js           shared mountPart / unmountPart / buildPadCover
+    registry.js          { type → variants → { build(params), defaults, paramSchema } }
 ```
 
-The variant maps (`wings.js`, `weapons.js`, `thrusters.js`, gathered as `PART_KINDS` in `app/loadout.js`) are the
-single source of truth. Both `app.html` and `piezas.html` read from them, as the brief requires.
+Status: `hangar/`, `scene/`, `app/main.js`, `app/materials.js`, `app/loadout.js`, `app/menu.js` (view, wings, weapons, thrusters),
+`app/cameras.js` (7 cameras), `app/shadows.js` (spot + contact shadow), `app/crane.js` (manual + automatic drive, hoist),
+`app/layout.js` (floor layout), `app/assembly.js` (assembly sequence),
+`geometry/uv.js`, `geometry/curves.js`, `geometry/frames.js`, `geometry/sweep.js` (revolution + variable sweep),
+`parts/fuselage.js`, `parts/landingGear.js`, `parts/sockets.js`, `parts/propulsors/` (rearEngine, quadBlock),
+`parts/weapons/` (machineGun, minigun), `parts/wings/` (xwing, plane, tie) with their maps and `viewer/main.js` (gallery) exist. The rest (caps module, constant sweep, registry) is still to be written.
+
+`parts/registry.js` is the single source of truth. Both `app.html` and `piezas.html` read from it, as the brief
+requires.
 
 ## 5. Function catalogue (needed functionality)
+
+The signatures below are guidance. Keep the names unless there is a good reason to change them.
 
 ### 5.1 Curves (`geometry/curves.js`)
 
 ```js
 // Piecewise cubic Bézier through control groups; consecutive segments share endpoints (C0).
-// Align p2 of segment i, shared point, and p1 of segment i+1 on a line for C1, or leave them unaligned for a knot.
+// Align p2 of segment i, shared point, and p1 of segment i+1 on a line for C1 (tangent continuity).
+bezierChain3(points /* Vector3[] length 3k+1 */) → THREE.CurvePath<Vector3>
 bezierChain2(points /* Vector2[] length 3k+1 */) → THREE.CurvePath<Vector2>
 
-// Sample every sub-curve with the same segment count; knots are emitted twice (one normal per side).
-sampleShape(curvePath, segmentsPerCurve) → { points: Vector2[], normals: Vector2[], u: number[] }
+catmullRom3(points, { closed = false, curveType = 'centripetal', tension = 0.5 }) → THREE.CatmullRomCurve3
 
-// Closed CCW rounded rectangle as 9 cubic Béziers (always the same count, so it can morph in a variable sweep).
-roundedRectangle(halfWidth, halfHeight, radius, center = new Vector2()) → THREE.CurvePath<Vector2>
+// Sample a 2D shape curve uniformly in arc length → constant vertex count per level.
+sampleShape(curve2D, segments) → { points: Vector2[], normals: Vector2[], u: number[] }
 ```
 
 Key Three.js APIs: `getPoint(t)` / `getPointAt(u)` (arc-length), `getTangent` / `getTangentAt`, `getSpacedPoints(n)`,
@@ -162,8 +173,8 @@ Bézier facts from the theory that drive design decisions:
 
 ```js
 // One Matrix4 per level: columns [N, B, T, P] (normal, binormal, tangent, position), last row [0 0 0 1].
-// `vs` are arc-length parameters (see levelParams(levels)).
-levelMatrices(path, vs, { up = new Vector3(0,1,0), method = 'up' | 'parallel' }) → THREE.Matrix4[]
+levelMatrices(pathCurve, levels, { closed = false, up = new Vector3(0,1,0), method = 'frenet' | 'parallel' })
+    → THREE.Matrix4[]
 ```
 
 - `curve.computeFrenetFrames` is acceptable, but it flips on inflection points and straight segments. Prefer
@@ -178,12 +189,16 @@ levelMatrices(path, vs, { up = new Vector3(0,1,0), method = 'up' | 'parallel' })
 // Variable-shape sweep: section depends on v ∈ [0,1] (required technique #3). With a constant shapeAt and a curved
 // path it is also the curved-path sweep (technique #2). Every section must have the same sub-curve count.
 buildVariableSweepGeometry({ shapeAt /* (v) => CurvePath<Vector2> */, path, segmentsPerCurve = 8, levels = 32,
-                             vStart = 0, vEnd = 1, caps = { start: true, end: true }, up, frameMethod = 'up' })
+                             vStart = 0, vEnd = 1, caps = { start: true, end: true }, up, frameMethod = 'up',
+                             uvTileSize })
     → BufferGeometry
 
 // Surface of revolution: profile curve in XY plane revolved around Y (required technique #1).
-buildRevolutionGeometry({ profile /* CurvePath<Vector2> */, segmentsPerCurve = 12, radialSegments = 32 })
+buildRevolutionGeometry({ profile /* CurvePath<Vector2> */, segmentsPerCurve = 12, radialSegments = 32, uvTileSize })
     → BufferGeometry
+
+// UVs are 0–1 by default (the viewer's UV checker validates them). With `uvTileSize` (m) they are metric, for tiling
+// textures, and the geometry is flagged `userData.metricUVs`.
 ```
 
 Implementation rules:
@@ -287,9 +302,7 @@ export const wingVariants = { xwing: xWingSFoils, plane: planeWing, tie: tieInte
 
 ### 5.5 Scene graph and hierarchy
 
-- **Crane** (implemented, D-026, ≥3 dependency levels): `runway rails (fixed, under the girders at x = ±15) → bridge
-(moves along Z) → trolley (moves along X) → hoist drum (rotates as cable pays out) → swing (pivot at the drum, pendulum sway) →
-cable (variable length, `HOIST` 1.5–10.9 m) + magnet → attachPoint / cameraMount`. Underhung: it hangs below the
+- **Crane** (implemented, D-026, ≥3 dependency levels): `runway rails (fixed, under the girders at x = ±15) → bridge (moves along Z) → trolley (moves along X) → hoist drum (rotates as cable pays out) → swing (pivot at the drum, pendulum sway) → cable (variable length, `HOIST` 1.5–10.9 m) + magnet → attachPoint / cameraMount`. Underhung: it hangs below the
   girders; the magnet face reaches y = 0.2–9.6 (`CRANE_LIMITS.y`).
   Arrow keys drive it horizontally only (←/→ = ±x, ↑/↓ = ±z) through `crane.userData.setInput({ x, z })`;
   the hoist (1.2 m/s) is never driven manually, only by the assembly through `moveTo`; `update(dt)` ramps the speed
@@ -392,7 +405,7 @@ double-click recentres (`PILOT_LOOK` in `cameras.js`).
 
 ### 5.8 Hangar and environment (`hangar/hangar.js`, `hangar/platform.js`, `scene/space.js`)
 
-The hangar and environment are **not** ship parts, so imported textures/models are allowed
+Implemented in iteration 1. The hangar and environment are **not** ship parts, so imported textures/models are allowed
 here (the procedural-only rule applies to wings, thrusters and weapons).
 
 - Hangar: interior `HANGAR = { width: 40, depth: 48, height: 16, baySpacing: 6 }`, floor at `y = 0`, back wall at
@@ -400,20 +413,30 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
   panels, ceiling beams, two longitudinal girders at `x = ±craneRailX = ±15` (the crane runway), cyan-lit front frame.
 - Textures: Poly Haven PBR sets loaded in `materials.js`. Boxes get world-scale UVs (`setBoxProjectedUVs`), so one
   material tiles consistently at its real-world `tileSize` regardless of mesh dimensions.
+- Ship materials (D-031): `hullPaint` / `hullRed` carry a colour + normal map (`blue_metal_plate`, desaturated) at
+  `tileSizes.hull`. Every builder that uses them passes `uvTileSize` to its sweeps and ends with
+  `applyTiledUVs(root, [hullPaint, hullRed], tileSizes.hull)` (`geometry/uv.js`) for the primitives; new parts must do
+  the same. `chrome`, `gunMetal`, `glass` and the hangar `floor` get a static reflection map of the hangar (`captureReflections` in
+  `main.js`, once all textures load). The dashboard face is a canvas texture (`materials.dashboard`, map + emissive).
 - Planet: `SphereGeometry` + `ShaderMaterial` with its own sun direction (so it does not light the hangar interior);
   equirectangular gas-giant texture generated on a canvas with domain-warped `ImprovedNoise` sampled on the unit
   sphere (seamless). Atmosphere: larger back-face shell, additive fresnel glow.
 - Camera looking towards `+z` sees **`+x` on the left** of the screen — the planet sits at `+x` for the lower-left framing.
-- Starfield: two `THREE.Points` layers on a radius-3000 sphere with `sizeAttenuation: false`.
+- Sky (D-033): `buildSpace().background`, a procedural equirectangular panorama (nebula, Milky Way band, faint stars),
+  is `scene.background` in both pages. In front of it, the starfield: two `THREE.Points` layers on a radius-3000
+  sphere with `sizeAttenuation: false`.
 - Lighting: `HemisphereLight` + 5 `PointLight`s (physical units, r155+): 2 on the ceiling on the ship's centre line
-  (`x = 0`, above its tail and nose at `z = ±4`), plus one each on the left, right and back walls. Keep the real-light count low for performance, and add lamps as emissive meshes
+  (`x = 0`, above its tail and nose at `z = ±4`), plus one each on the left, right and back walls. The point lights
+  sit in the `interior-lights` group; menu View → `interior lights` switches them, the shadow spot and the `lampWarm`
+  glow off (D-030). A dim `DirectionalLight` from the planet (`buildPlanetLight` in `scene/space.js`) comes in through
+  the opening. Keep the real-light count low for performance, and add lamps as emissive meshes
   instead. `RoomEnvironment` PMREM is set as `scene.environment` for metal reflections. Emissive lamp meshes + `UnrealBloomPass` give the glow; `OutputPass` applies ACES tone mapping.
   Custom `ShaderMaterial`s include `<tonemapping_fragment>` and `<colorspace_fragment>`.
-- Shadows (`app/shadows.js`, D-025): one ceiling `SpotLight` above the platform is the only shadow caster light
-  (ship self-shadowing) plus a blurred **contact shadow** plane on the deck (the deck metal hides direct-light shadows).
-  Only ship meshes cast (`shadows.enableOn(obj, { cast: true })` after every equip; they join layer 1 for the contact
+- Shadows (`app/shadows.js`, D-025, D-032): one ceiling `SpotLight` above the platform, wide enough to cover the
+  floor layout, is the only shadow caster light (ship self-shadowing, floor shadows of the parts) plus a blurred **contact shadow** plane on the deck (the deck metal hides direct-light shadows).
+  Only ship meshes and parts cast (`shadows.enableOn(obj, { cast: true })` after every equip; they join layer 1 for the contact
   shadow). `shadowMap.autoUpdate = false`: anything that moves a caster must call `shadows.markDirty()` (gear, wings,
-  equip, floor layout). Menu View → shadows: Off / Low / High.
+  equip today; the crane and parts in transit later). Menu View → shadows: Off / Low / High.
 - Platform (`hangar/platform.js`): `PLATFORM = { size: 10, height: 0.6, railWidth: 0.6, deckHeight: 0.3 }`, centred at
   the origin. It has a recessed ribbed deck, perimeter rails with emissive side lamps, corner clamp blocks, a yellow floor outline, and a
   power console at `x ≈ -7.2` whose two cables are `TubeGeometry` swept along `CatmullRomCurve3`s. The fuselage attaches
@@ -437,6 +460,7 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
 - Lights are kept low so the white hull stays under the bloom threshold; only emissive parts glow.
 - View → `uv checker` swaps every mesh's material for a canvas checker (cells tinted by u/v and labelled), restored
   when off and re-applied on rebuild, to validate the generated UVs.
+- Still to add: a part type → variant picker if the brief needs one beyond the gallery.
 - Wireframe: `material.wireframe = true`, or overlay `LineSegments(new WireframeGeometry(geo))`.
 - Debug helpers: `VertexNormalsHelper` (addon), `AxesHelper`, `GridHelper`. A UV checker texture is useful for
   validating the UVs.

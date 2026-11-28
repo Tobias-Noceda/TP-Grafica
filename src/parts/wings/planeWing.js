@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { bezierChain2 } from '../../geometry/curves.js';
 import { levelMatrices } from '../../geometry/frames.js';
 import { buildVariableSweepGeometry } from '../../geometry/sweep.js';
+import { applyTiledUVs } from '../../geometry/uv.js';
 import { HARDPOINT_SPAN, ROOT_CHORD, addTopHardpoint, buildFairing } from './common.js';
 
 const defaults = { span: 4, tipChord: 1.0, sweep: 0.6, rootThickness: 0.13 };
@@ -69,6 +70,7 @@ function buildPlaneWing(params, materials) {
 			vStart: from,
 			vEnd: to,
 			caps: { start: index === 0, end: index === PLANE_PIECES.length - 1 },
+			uvTileSize: materials.tileSizes.hull,
 		});
 		panel.add(new THREE.Mesh(geometry, materials[material]));
 	});
@@ -81,6 +83,8 @@ function buildPlaneWing(params, materials) {
 
 	wing.userData = { sockets: { top: socket } };
 
+	// Tiling hull texture: metric UVs on the primitives (the sweeps already have them)
+	applyTiledUVs(wing, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
 	return wing;
 }
 

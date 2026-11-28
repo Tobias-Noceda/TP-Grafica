@@ -336,12 +336,19 @@ function buildFloorMarkings({ materials }) {
 	return markings;
 }
 
-/** Hemisphere fill plus the few real point lights (ceiling over the ship, side and back walls); lamps elsewhere are emissive meshes. */
+/**
+ * Hemisphere fill plus the few real point lights (ceiling over the ship, side and back walls); lamps elsewhere are
+ * emissive meshes. The point lights live in the `interior-lights` child group, so the menu can switch them off while
+ * the hemisphere (ambient) light stays on.
+ */
 function buildLights() {
 	const lights = new THREE.Group();
 	lights.name = 'hangar-lights';
 
 	lights.add(new THREE.HemisphereLight(0xa8b8d0, 0x2a2420, 0.6));
+	const interior = new THREE.Group();
+	interior.name = 'interior-lights';
+	lights.add(interior);
 
 	// Real lights are kept to a minimum for performance; the lamps are emissive meshes that glow through bloom.
 	// Ceiling: two lights on the ship's centre line (x = 0), one above its tail and one above its nose. The ship sits
@@ -350,7 +357,7 @@ function buildLights() {
 	// Hung below the crane (src/app/crane.js), which would otherwise run through them.
 	for (const z of [-SHIP_LIGHT_Z, SHIP_LIGHT_Z]) {
 		const light = new THREE.PointLight(0xffd2a0, 60, 0, 2);
-		lights.add(place(light, 0, H - 4, z));
+		interior.add(place(light, 0, H - 4, z));
 	}
 
 	// Walls: one warm wash centred on each side wall and on the back wall, matching the lamp strips
@@ -361,7 +368,7 @@ function buildLights() {
 	];
 	for (const [x, y, z] of wallLights) {
 		const light = new THREE.PointLight(0xffc080, 90, 22, 2);
-		lights.add(place(light, x, y, z));
+		interior.add(place(light, x, y, z));
 	}
 
 	return lights;
