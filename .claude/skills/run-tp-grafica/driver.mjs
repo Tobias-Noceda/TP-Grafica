@@ -44,6 +44,17 @@ const commands = {
 	async key(name) {
 		await page.keyboard.press(name);
 	},
+	// down KeyW | up KeyW  (hold / release a key)
+	async down(name) {
+		await page.keyboard.down(name);
+	},
+	async up(name) {
+		await page.keyboard.up(name);
+	},
+	// mouse 700 425  (move the pointer, viewport pixels)
+	async mouse(x, y) {
+		await page.mouse.move(Number(x), Number(y));
+	},
 	// click Generate  (a Tweakpane button by its title)
 	async click(...title) {
 		await page

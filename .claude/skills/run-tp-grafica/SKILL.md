@@ -88,6 +88,29 @@ errors
 EOF
 ```
 
+#### Flight
+
+After Complete the ramp opens (~3 s) and the ship can be driven:
+
+```bash
+node .claude/skills/run-tp-grafica/driver.mjs <<'EOF'
+open app
+wait 8000
+click Generate
+wait 3000
+click Complete
+wait 9000
+down KeyW
+wait 30000
+up KeyW
+shot flight
+errors
+EOF
+```
+
+SwiftShader renders about 1 fps and the sim clamps dt to 0.1 s, so headless the ship only moves a few metres. Check
+the full exit and flight in a real browser.
+
 ### Commands
 
 | Command                    | Does                                                                                                  |
@@ -95,6 +118,8 @@ EOF
 | `open app` / `open piezas` | Loads `app.html` / `piezas.html` (or any path)                                                        |
 | `wait <ms>`                | Sleeps                                                                                                |
 | `key <Name>`               | Key press, Playwright names: `Digit1`…`Digit7` cameras, `KeyC`, `KeyT` gear, `KeyO` wings, `Space`    |
+| `down <Name>` / `up <Name>` | Hold / release a key (flight controls), e.g. `down KeyW` then `up KeyW`                              |
+| `mouse <x> <y>`            | Moves the pointer to viewport pixels (1400x850), e.g. the flight stick                                |
 | `click <title>`            | Tweakpane button: `Generate`, `Complete`, `Reset`, `Pause (SPACE)`, `Open / close (O)`, `Fire`        |
 | `toggle <label>`           | Tweakpane checkbox: `interior lights`, `wireframe`, `uv checker`, `normals`, `sweep only`             |
 | `select <label> <option>`  | Tweakpane list, option by visible text: `shadows Off`, `speed x4`, `pieces On the floor`, `type …`    |

@@ -44,6 +44,9 @@ export function createCameras({ renderer, fuselage, crane, hint }) {
 		get active() {
 			return list[state.index].camera;
 		},
+		get activeId() {
+			return list[state.index].id;
+		},
 		set(index) {
 			if (index < 0 || index >= list.length) return;
 			list[state.index].exit?.();
@@ -95,6 +98,7 @@ function shipOrbital(camera, dom, shipCentre) {
 		offset: new THREE.Vector3(7, 3.5, -8),
 		minDistance: 3,
 		maxDistance: 20,
+		follow: true,
 	});
 }
 
@@ -316,9 +320,12 @@ function shipChase(camera, fuselage) {
 	const lookAhead = new THREE.Vector3(0, 1, 3);
 	const desired = new THREE.Vector3();
 	const look = new THREE.Vector3();
+	const shipUp = new THREE.Vector3();
+	const quat = new THREE.Quaternion();
 	const aim = () => {
 		fuselage.localToWorld(desired.copy(offset));
 		fuselage.localToWorld(look.copy(lookAhead));
+		shipUp.set(0, 1, 0).applyQuaternion(fuselage.getWorldQuaternion(quat));
 	};
 	return {
 		id: 'chase',
@@ -327,12 +334,15 @@ function shipChase(camera, fuselage) {
 		enter() {
 			aim();
 			camera.position.copy(desired);
+			camera.up.copy(shipUp);
 			camera.lookAt(look);
 		},
 		update(dt) {
 			aim();
-			// Frame-rate independent exponential smoothing
-			camera.position.lerp(desired, 1 - Math.exp(-4 * dt));
+			// Frame-rate independent exponential smoothing (tight enough for 60 m/s flight)
+			camera.position.lerp(desired, 1 - Math.exp(-6 * dt));
+			// Up eases toward the ship's up so rolls and loops stay readable; equals world Y when level
+			camera.up.lerp(shipUp, 1 - Math.exp(-3 * dt)).normalize();
 			camera.lookAt(look);
 		},
 	};
