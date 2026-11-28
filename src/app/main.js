@@ -17,15 +17,17 @@ import { createCameras } from './cameras.js';
 import { setupShadows } from './shadows.js';
 import { buildCrane } from './crane.js';
 import { createAssembly } from './assembly.js';
+import { createFlight } from './flight.js';
 
 let container, renderer, scene, cameras, renderPass, composer, bloomPass, space, fuselage, loadout, shadows, menu;
-let crane, layout, assembly;
+let crane, layout, assembly, platform, flight, hud;
 let generate, reset, complete, togglePause, setInteriorLights;
 let fireTimer = 0; // s left during which firing keeps re-rendering the shadows (minigun rotor turning)
 let triggerHeld = false; // P held down: automatic fire
 let nextShot = 0; // s until the next automatic shot
 const FIRE_INTERVAL = 0.15; // s between shots while P is held (the minigun turns one barrel in 0.12 s)
-// 'preview' (live edits), 'assembling' (sequence running or paused), 'flight' (assembled ship, locked; P fires)
+// 'preview' (live edits), 'assembling' (sequence running or paused), 'flight' (assembled ship: ramp opens, then it
+// drives off the platform and flies; P fires)
 let mode = 'preview';
 let paused = false;
 const clock = new THREE.Clock();
@@ -44,6 +46,16 @@ const config = {
 // Gear: 0 = retracted, 1 = deployed (T). Wings: 0 = closed, 1 = open in X (O); parked closed.
 const gear = { t: 1, target: 1, duration: 2 };
 const wingFold = { t: 0, target: 0, duration: 1.2 };
+// Platform ramp: 0 = closed, 1 = open down to the floor. Opens when the assembly ends; the flight starts once it is down
+const ramp = { t: 0, target: 0, duration: 3 };
+
+// Flight controls (once the ramp is down): W/S throttle, A/D steer on the ground and roll in the air, the mouse aims.
+// Camera 6 (first person) also walks with WASD, so the ship ignores them while it is active
+const flightKeys = new Set();
+const FLIGHT_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+const stick = { x: 0, y: 0 }; // mouse virtual stick, NDC: pointer offset from the screen centre
+const STICK_DEADZONE = 0.08;
+let flashTimer = 0; // s left showing the HUD flash message
 
 // Arrow keys drive the crane in the horizontal plane: left/right along x (left = +x, as seen from the hangar camera),
 // up/down along z (up = +z, towards the opening). No manual hoist: only the assembly raises and lowers the magnet
@@ -91,7 +103,7 @@ function setupThreeJs() {
 function buildScene() {
 	const materials = createMaterials(renderer);
 	scene.add(buildHangar(materials));
-	const platform = buildPlatform(materials);
+	platform = buildPlatform(materials);
 	scene.add(platform);
 
 	fuselage = buildFuselage(materials);
@@ -110,6 +122,21 @@ function buildScene() {
 
 	cameras = createCameras({ renderer, fuselage, crane, hint: document.getElementById('walk-hint') });
 	renderPass.camera = cameras.active;
+	flight = createFlight({
+		fuselage,
+		scene,
+		mountPoint: platform.userData.mountPoint,
+		exhaust: materials.exhaust,
+	});
+	hud = {
+		root: document.getElementById('flight-hud'),
+		stick: document.getElementById('flight-stick'),
+		info: document.getElementById('flight-info'),
+		flash: document.getElementById('flight-flash'),
+	};
+	renderer.domElement.addEventListener('pointermove', onPointerMove);
+	renderer.domElement.addEventListener('pointerleave', () => (stick.x = stick.y = 0));
+
 	cameras.onChange((index) => {
 		renderPass.camera = cameras.active;
 		config.view.camera = index;
@@ -189,6 +216,14 @@ function buildScene() {
 		paused = false;
 		config.assembly.layout = 'ship';
 		wingFold.t = wingFold.target = 0;
+		// The ship goes back on the deck, gear down, and the ramp closes
+		flight.reset();
+		flightKeys.clear();
+		ramp.t = ramp.target = 0;
+		platform.userData.setRamp(0);
+		gear.t = gear.target = 1;
+		fuselage.userData.setGearDeploy(1);
+		showHud(false);
 		buildAll();
 		loadout.setWingsOpen(0);
 		applyLayout();
@@ -209,15 +244,45 @@ function buildScene() {
 		fuselage,
 		layout,
 		shadows,
-		onDone: () => {
-			paused = false;
-			config.assembly.layout = 'ship';
-			shipShadows();
-			shadows.markDirty();
-			setMode('flight');
-			menu?.refresh();
-		},
+		onDone: finishAssembly,
 	});
+	function finishAssembly() {
+		paused = false;
+		config.assembly.layout = 'ship';
+		shipShadows();
+		shadows.markDirty();
+		setMode('flight');
+		// The front of the platform turns into a ramp; the flight starts once it is down (see animate)
+		ramp.target = 1;
+		menu?.refresh();
+	}
+
+	// Dev server only: a handle for the headless test driver (SwiftShader runs at ~1 fps, too slow to watch the
+	// crane park or to fly out of the hangar). Not in the production build.
+	if (import.meta.env.DEV) {
+		window.__astillero = {
+			flight: () => ({
+				phase: flight.phase,
+				speed: flight.speed,
+				position: fuselage.getWorldPosition(new THREE.Vector3()).toArray(),
+				ramp: ramp.t,
+				gear: gear.target,
+			}),
+			// Skips the crane's parking: mounts what is left and ends the sequence now
+			finishAssembly: () => {
+				if (mode !== 'assembling') return;
+				assembly.complete();
+				assembly.cancel();
+				finishAssembly();
+			},
+			// Moves the ship forward along its path as if driven for `seconds` (60 fps steps)
+			drive: (seconds, input = { throttle: 1, steer: 0, stick: { x: 0, y: 0 } }) => {
+				for (let i = 0; i < seconds * 60; i++) flight.update(1 / 60, input);
+				shadows.markDirty();
+				return window.__astillero.flight();
+			},
+		};
+	}
 
 	menu = createMenu(config, {
 		onGenerate: generate,
@@ -319,7 +384,10 @@ function onResize() {
 	bloomPass.resolution.set(width, height);
 }
 
-/** Keyboard: arrows drive the crane, SPACE pauses the assembly, P fires (held: automatic; flight only), T gear, O wings, C / 1-7 cameras. */
+/**
+ * Keyboard: arrows drive the crane, SPACE pauses the assembly, WASD fly the ship (flight only), P fires (held:
+ * automatic; flight only), T gear (locked up inside the hangar in flight), O wings, C / 1-7 cameras.
+ */
 function onKeyDown(event) {
 	// Typing in a menu field must not switch cameras or toggle parts
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
@@ -332,7 +400,8 @@ function onKeyDown(event) {
 		event.preventDefault();
 		togglePause?.();
 	}
-	if (event.code === 'KeyT') toggle(gear);
+	if (FLIGHT_KEYS.includes(event.code)) flightKeys.add(event.code);
+	if (event.code === 'KeyT') toggleGear();
 	if (event.code === 'KeyO') toggleWings();
 	if (event.code === 'KeyP' && !event.repeat) {
 		// First shot right away, then one every FIRE_INTERVAL until the key is released (see animate)
@@ -348,6 +417,7 @@ function onKeyDown(event) {
 /** Releases a crane arrow key. */
 function onKeyUp(event) {
 	if (event.code === 'KeyP') triggerHeld = false;
+	flightKeys.delete(event.code);
 	if (craneKeys.delete(event.code)) updateCraneInput();
 }
 
@@ -359,6 +429,81 @@ function updateCraneInput() {
 		input[axis] += sign;
 	}
 	crane.userData.setInput(input);
+}
+
+/** Mouse virtual stick: pointer offset from the screen centre in NDC, released while a button drags a camera. */
+function onPointerMove(event) {
+	if (event.buttons) {
+		stick.x = stick.y = 0;
+		return;
+	}
+	const rect = renderer.domElement.getBoundingClientRect();
+	const shape = (v) => {
+		const magnitude = Math.max(0, Math.min(1, (Math.abs(v) - STICK_DEADZONE) / (1 - STICK_DEADZONE)));
+		return Math.sign(v) * magnitude * magnitude;
+	};
+	stick.x = shape(((event.clientX - rect.left) / rect.width) * 2 - 1);
+	stick.y = shape(-(((event.clientY - rect.top) / rect.height) * 2 - 1));
+}
+
+/** In flight the gear cannot be raised until the ship is out of the hangar (lowering it is always allowed). */
+function toggleGear() {
+	if (mode === 'flight' && gear.target === 1 && !flight.canRetractGear()) {
+		flash('Gear locked inside the hangar');
+		return;
+	}
+	toggle(gear);
+}
+
+/** Shows a short message in the middle of the flight HUD. */
+function flash(text) {
+	if (!hud.flash) return;
+	hud.flash.textContent = text;
+	hud.flash.style.opacity = 1;
+	flashTimer = 1.6;
+}
+
+function showHud(visible) {
+	if (hud.root) hud.root.style.display = visible ? 'block' : 'none';
+}
+
+/** Feeds the flight controller and refreshes the HUD (speed, phase, gear, stick dot). */
+function updateFlight(dt) {
+	// The flight starts once the ramp is fully down, from the chase camera
+	if (mode === 'flight' && ramp.t === 1 && flight.phase === 'idle') {
+		flight.start();
+		cameras.set(4);
+		showHud(true);
+	}
+	if (flight.phase === 'idle') return;
+
+	// First person walks with WASD and has its own hint: the ship and its HUD wait
+	const walking = cameras.activeId === 'walk';
+	showHud(!walking);
+	const key = (code) => (!walking && flightKeys.has(code) ? 1 : 0);
+	const air = flight.phase === 'air';
+	flight.update(dt, {
+		throttle: key('KeyW') - key('KeyS'),
+		steer: key('KeyD') - key('KeyA'),
+		stick: air && !walking ? stick : { x: 0, y: 0 },
+	});
+	if (flight.moving) shadows.markDirty();
+
+	if (hud.info) {
+		const gearState = gear.target === 1 ? (flight.canRetractGear() ? 'down (T to raise)' : 'down, locked') : 'up';
+		hud.info.textContent =
+			`${Math.abs(flight.speed).toFixed(1)} m/s · ${air ? 'flight' : 'taxi'} · gear ${gearState}` +
+			`  |  W/S throttle · A/D ${air ? 'roll' : 'steer'} · ${air ? 'mouse aim · ' : ''}P fire`;
+	}
+	if (hud.stick) {
+		const visible = air ? 1 : 0;
+		hud.stick.style.opacity = visible;
+		hud.stick.style.transform = `translate(${stick.x * 120}px, ${-stick.y * 120}px)`;
+	}
+	if (flashTimer > 0) {
+		flashTimer -= dt;
+		if (flashTimer <= 0 && hud.flash) hud.flash.style.opacity = 0;
+	}
 }
 
 // Wings stay closed while the pieces are on the floor
@@ -410,6 +555,11 @@ function animate() {
 		loadout.setWingsOpen(t);
 		shadows.markDirty();
 	});
+	stepToggle(ramp, dt, (t) => {
+		platform.userData.setRamp(t);
+		shadows.markDirty();
+	});
+	updateFlight(dt);
 	// Automatic fire while P is held, then gun sparks and minigun rotor steps
 	if (triggerHeld && mode === 'flight') {
 		nextShot -= dt;
@@ -435,6 +585,7 @@ window.addEventListener('keyup', onKeyUp);
 window.addEventListener('blur', () => {
 	craneKeys.clear();
 	triggerHeld = false;
+	flightKeys.clear();
 	updateCraneInput();
 });
 onResize();
