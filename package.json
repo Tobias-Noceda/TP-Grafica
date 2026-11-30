@@ -4,8 +4,9 @@
   "description": "Astillero orbital: procedural spaceship assembly in an orbital hangar (Three.js, TP Computación Gráfica ITBA)",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "vite"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 10001"
   },
   "author": "Tobias Noceda",
   "license": "ISC",
