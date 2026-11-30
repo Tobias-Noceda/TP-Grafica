@@ -218,6 +218,21 @@ function buildScene() {
 			menu?.refresh();
 		},
 	});
+	// Dev server only: a handle for the headless test driver. Not in the production build.
+	if (import.meta.env.DEV) {
+		window.__astillero = {
+			// Frames camera 1 (hangar orbital) from `position` towards `target` (used to capture public/landing.jpg)
+			frame: ({ position, target, fov }) => {
+				const { camera, controls } = cameras.list[0];
+				cameras.set(0);
+				camera.position.set(...position);
+				controls.target.set(...target);
+				if (fov) camera.fov = fov;
+				camera.updateProjectionMatrix();
+				controls.update();
+			},
+		};
+	}
 
 	menu = createMenu(config, {
 		onGenerate: generate,

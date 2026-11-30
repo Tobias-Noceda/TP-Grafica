@@ -8,12 +8,13 @@ hangar floor and mount it on the fuselage. The full brief is in `assignment.pdf`
 
 ```sh
 npm install
-npm run dev        # Vite dev server on http://localhost:10001 (opens app.html)
-npx vite build     # production build into dist/ (both pages)
+npm run dev        # Vite dev server on http://localhost:10001 (opens the landing page)
+npx vite build     # production build into dist/ (landing + both pages)
 ```
 
 | Page                                                | What it is                                                                               |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`index.html`](http://localhost:10001/)             | Landing page with links to the two pages below (each has a **Back to menu** link).       |
 | [`app.html`](http://localhost:10001/app.html)       | Main scene: hangar, platform, crane, automatic assembly, menu and 7 cameras.             |
 | [`piezas.html`](http://localhost:10001/piezas.html) | Part viewer: every variant in a gallery, live geometric params, wireframe, normals, UVs. |
 

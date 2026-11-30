@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Astillero orbital</title>
+		<link rel="preload" as="image" href="./landing.jpg" />
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: #05070b;
+				color: #eaf6ff;
+				font-family: system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+			}
+
+			.hero {
+				position: relative;
+				min-height: 100%;
+				display: flex;
+				align-items: center;
+				background: #05070b url('./landing.jpg') 68% center / cover no-repeat;
+				overflow: hidden;
+			}
+			/* Darkens the hangar wall on the left so the text reads; the ship and planet stay bright */
+			.hero::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				background:
+					linear-gradient(90deg, rgba(3, 5, 9, 0.92) 0%, rgba(3, 5, 9, 0.7) 32%, rgba(3, 5, 9, 0) 62%),
+					linear-gradient(0deg, rgba(3, 5, 9, 0.75) 0%, rgba(3, 5, 9, 0) 28%);
+			}
+
+			.panel {
+				position: relative;
+				max-width: 520px;
+				margin-left: clamp(24px, 7vw, 120px);
+				padding: 32px 0;
+			}
+			.eyebrow {
+				margin: 0 0 14px;
+				color: #6fe8ff;
+				font-size: 13px;
+				letter-spacing: 0.32em;
+				text-transform: uppercase;
+			}
+			h1 {
+				margin: 0;
+				font-size: clamp(44px, 6.5vw, 84px);
+				font-weight: 800;
+				line-height: 0.95;
+				letter-spacing: -0.02em;
+				text-shadow: 0 0 40px rgba(111, 232, 255, 0.25);
+			}
+			.lead {
+				margin: 22px 0 36px;
+				color: #b9cbd8;
+				font-size: 18px;
+				line-height: 1.5;
+			}
+
+			.actions {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 14px;
+			}
+			.button {
+				display: inline-flex;
+				align-items: center;
+				gap: 10px;
+				padding: 14px 26px;
+				border-radius: 999px;
+				border: 1px solid rgba(111, 232, 255, 0.55);
+				color: #eaf6ff;
+				font-size: 16px;
+				font-weight: 600;
+				text-decoration: none;
+				background: rgba(10, 16, 24, 0.55);
+				backdrop-filter: blur(6px);
+				transition:
+					background 0.2s,
+					box-shadow 0.2s,
+					transform 0.2s;
+			}
+			.button:hover,
+			.button:focus-visible {
+				background: rgba(111, 232, 255, 0.16);
+				box-shadow: 0 0 24px rgba(111, 232, 255, 0.35);
+				transform: translateY(-1px);
+				outline: none;
+			}
+			.button.primary {
+				border-color: #6fe8ff;
+				background: #6fe8ff;
+				color: #04121a;
+			}
+			.button.primary:hover,
+			.button.primary:focus-visible {
+				background: #9af0ff;
+			}
+
+			footer {
+				position: absolute;
+				left: clamp(24px, 7vw, 120px);
+				bottom: 22px;
+				color: #7f93a3;
+				font-size: 13px;
+			}
+
+			@media (max-width: 720px) {
+				.hero::before {
+					background: linear-gradient(
+						0deg,
+						rgba(3, 5, 9, 0.95) 0%,
+						rgba(3, 5, 9, 0.6) 55%,
+						rgba(3, 5, 9, 0.2) 100%
+					);
+				}
+				.hero {
+					align-items: flex-end;
+					padding-bottom: 56px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main class="hero">
+			<div class="panel">
+				<p class="eyebrow">Computación Gráfica · ITBA</p>
+				<h1>Astillero<br />orbital</h1>
+				<p class="lead">
+					Un hangar en órbita: configurá una nave con piezas procedurales, mirá a la grúa ensamblarla y salí a
+					volar.
+				</p>
+				<div class="actions">
+					<a class="button primary" href="./app.html">Abrir el hangar →</a>
+					<a class="button" href="./piezas.html">Ver las piezas</a>
+				</div>
+			</div>
+			<footer>TP Computación Gráfica · 2C 2026</footer>
+		</main>
+	</body>
+</html>

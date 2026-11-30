@@ -105,7 +105,29 @@ EOF
 | `eval <js>`                | Runs JS in the page and prints the result                                                             |
 | `errors`                   | Console errors and page errors so far (favicon 404 filtered)                                          |
 
-Environment variables: `BASE_URL` (default `http://localhost:10001`), `OUT` (screenshot dir), `CHROME`.
+Environment variables: `BASE_URL` (default `http://localhost:10001`), `OUT` (screenshot dir), `CHROME`, `VIEWPORT`
+(default `1400x850`).
+
+#### Landing picture (`public/landing.jpg`)
+
+`index.html` is a static page whose background is a screenshot of the app. To regenerate it (dev server running), use
+`__astillero.frame({ position, target, fov })`, which moves camera 1:
+
+```sh
+VIEWPORT=1920x1080 OUT=/tmp/land node .claude/skills/run-tp-grafica/driver.mjs <<'EOF'
+open app
+wait 15000
+key KeyO
+wait 6000
+eval document.querySelectorAll('.tp-dfwv').forEach(e => e.style.display='none'); 'ok'
+eval __astillero.frame({ position: [-3.5, 2.0, -9.5], target: [7, 2.6, 9], fov: 60 })
+wait 6000
+shot landing
+EOF
+ffmpeg -loglevel error -y -i /tmp/land/landing.png -q:v 4 public/landing.jpg
+```
+
+The ship sits right of centre and the dark hangar wall on the left takes the title and buttons.
 
 ## Run (human path)
 
