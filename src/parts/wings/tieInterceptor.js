@@ -44,6 +44,7 @@ const STRUT = { width: 0.07, depth: 0.05 };
 const HUB = { radius: 0.24, height: 0.05 };
 const SUPPORT_V = 0.5; // floor jig station: middle of the straight neck, clear of the wing's floor pads
 const FLANGE = { margin: 0.05, thickness: 0.03 }; // dark mounting flange around the root rectangle
+const PAD_TOP = 0.05; // top of the hardpoint pad cover's hub above the socket (see buildPadCover)
 
 /**
  * The whole wing is one variable-shape sweep per side along a straight path leaving the hull along +x. Its section
@@ -107,7 +108,11 @@ function buildTieWing(params, materials) {
 		halfWidth: NECK.halfLength,
 	};
 
-	wing.userData = { sockets: { top: socket }, support };
+	// The crane's magnet grips the wing on the hardpoint pad on top of the neck (hub top, 5 cm above the socket). The
+	// generic grip search in the floor layout can miss the slim neck when the daggers make the wing long in z.
+	const gripPoint = socket.position.clone().add(new THREE.Vector3(0, PAD_TOP, 0));
+
+	wing.userData = { sockets: { top: socket }, support, gripPoint };
 
 	// Tiling hull texture: metric UVs on the primitives (the sweeps already have them)
 	applyTiledUVs(wing, [materials.hullPaint, materials.hullRed], materials.tileSizes.hull);
