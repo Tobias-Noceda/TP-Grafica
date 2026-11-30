@@ -108,6 +108,7 @@ src/
   app/layout.js          floor layout: each piece at its mounted world pose translated (wings beside the platform on pads/jig,
                          weapons rack front-right, thrusters rack front-left), stands, grip point for the magnet
   viewer/main.js         piezas.html entry (shares src/parts/*)
+  ui/help.js             controls help overlay for both pages (H key, ? Controls button, opens on first visit)
   geometry/
     uv.js                world-scale box-projected UVs for tiling textures on boxes
     sweep.js             revolution + variable-shape sweep (implemented); constant sweep to add when needed
@@ -397,6 +398,10 @@ LOWER_TO_APPROACH → INSERT → SETTLE_INSERT → RELEASE → RETRACT → (next
 `C` cycles through the cameras. On resize, update the `aspect` of **every** perspective camera and call
 `updateProjectionMatrix()`. Enable only the active camera's controls.
 
+Controls help: `createHelp` (`src/ui/help.js`) lists every key in an overlay toggled by `H` or the **? Controls**
+button next to Back to menu (top-left, `#top-left`). It opens on the first visit (localStorage), and while it is open
+`onKeyDown` ignores the scene keys and held keys are released. Update `APP_HELP` in `main.js` when a control changes.
+
 Implemented in `app/cameras.js` (`createCameras({ renderer, fuselage, crane, hint })`); the menu's View folder
 lists them too and follows the keys. Cameras 2 and 3 share `followOrbital` (orbit around a moving target, keeping the
 view offset; camera 3 re-tracks the magnet every frame; camera 2 follows the ship while it flies). The chase camera (5) eases its `up` vector to the ship's, so rolls stay readable. Camera 7 is fixed at the centre of the magnet face, looking down tilted 20° towards
@@ -462,6 +467,7 @@ here (the procedural-only rule applies to wings, thrusters and weapons).
 - Menu (Tweakpane): View → `focus` (orbit camera onto one piece or all), `wireframe`, `normals`
   (`VertexNormalsHelper` on every mesh); then one folder per piece with its `paramSchema` sliders (live rebuild,
   old geometries disposed) and pose sliders (`open` for wings that open, `deploy` for the gear).
+- `H` / **? Controls** show the viewer's controls help (`src/ui/help.js`, same overlay as the main scene).
 - Wings that open are interactive like in the main scene: clicking them (raycast on `pointerup`, ignored after an
   orbit drag), the `O` key or the folder's button toggles them with the same eased 1.2 s animation, and the `open`
   slider follows it.

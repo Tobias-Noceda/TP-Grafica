@@ -18,6 +18,7 @@ import { setupShadows } from './shadows.js';
 import { buildCrane } from './crane.js';
 import { createAssembly } from './assembly.js';
 import { createFlight } from './flight.js';
+import { createHelp } from '../ui/help.js';
 
 let container, renderer, scene, cameras, renderPass, composer, bloomPass, space, fuselage, loadout, shadows, menu;
 let crane, layout, assembly, platform, flight, hud;
@@ -66,6 +67,53 @@ const CRANE_KEYS = {
 	ArrowDown: ['z', -1],
 };
 const craneKeys = new Set();
+
+// Controls help (H): one row per control, keys between backticks (src/ui/help.js)
+const APP_HELP = [
+	{
+		heading: 'Cameras',
+		rows: [
+			['`1` … `7`', '1 Hangar · 2 Ship · 3 Crane · 4 Pilot · 5 Chase · 6 Walk · 7 Magnet'],
+			['`C`', 'Next camera'],
+			['Drag · wheel', 'Orbit / look around (pilot, magnet) · zoom'],
+			['Double-click', 'Look ahead again (pilot, magnet)'],
+		],
+	},
+	{
+		heading: 'Assembly',
+		rows: [
+			['Menu → Assembly', 'Generate starts the crane · Complete · Reset · speed'],
+			['`Space`', 'Pause / resume the assembly'],
+			['`←` `→` `↑` `↓`', 'Drive the crane (when the assembly is not running)'],
+		],
+	},
+	{
+		heading: 'Ship',
+		rows: [
+			['`O`', 'Open / close the wings (X-wing S-foils)'],
+			['`T`', 'Landing gear up / down'],
+			['`P`', 'Fire every gun, hold for automatic (after assembly)'],
+		],
+	},
+	{
+		heading: 'Flight (after assembly, once the ramp is down)',
+		rows: [
+			['`W` / `S`', 'Throttle up / down (brake, reverse on the ground)'],
+			['`A` / `D`', 'Steer on the ground · roll in the air'],
+			['Mouse', 'Aim the nose, once past the hangar opening'],
+			['`T`', 'Gear: only outside the hangar'],
+			['Menu → Reset', 'Bring the ship back to the platform'],
+		],
+	},
+	{
+		heading: 'Walk (camera 6)',
+		rows: [
+			['Click', 'Lock the mouse to look around'],
+			['`W` `A` `S` `D` · `Shift`', 'Walk · run (WASD walks here instead of flying)'],
+			['`Esc`', 'Release the mouse'],
+		],
+	},
+];
 
 /** Renderer (ACES tone mapping), scene, studio environment for reflections, shadows and the bloom post-processing chain. */
 function setupThreeJs() {
@@ -399,8 +447,9 @@ function onResize() {
  * automatic; flight only), T gear (locked up inside the hangar in flight), O wings, C / 1-7 cameras.
  */
 function onKeyDown(event) {
-	// Typing in a menu field must not switch cameras or toggle parts
+	// Typing in a menu field must not switch cameras or toggle parts; nothing reaches the scene behind the help
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+	if (help.isOpen) return;
 	if (event.code in CRANE_KEYS) {
 		event.preventDefault();
 		craneKeys.add(event.code);
@@ -422,6 +471,14 @@ function onKeyDown(event) {
 	if (event.code === 'KeyC') cameras.next();
 	const digit = /^Digit([1-7])$/.exec(event.code);
 	if (digit) cameras.set(Number(digit[1]) - 1);
+}
+
+/** Forgets every held key (window blur, help opened): the crane stops, the trigger and the flight controls release. */
+function releaseKeys() {
+	craneKeys.clear();
+	triggerHeld = false;
+	flightKeys.clear();
+	updateCraneInput();
 }
 
 /** Releases a crane arrow key. */
@@ -592,11 +649,12 @@ buildScene();
 window.addEventListener('resize', onResize);
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
-window.addEventListener('blur', () => {
-	craneKeys.clear();
-	triggerHeld = false;
-	flightKeys.clear();
-	updateCraneInput();
+window.addEventListener('blur', releaseKeys);
+const help = createHelp({
+	title: 'Controls',
+	sections: APP_HELP,
+	storageKey: 'astillero-help-app',
+	onOpen: releaseKeys,
 });
 onResize();
 animate();

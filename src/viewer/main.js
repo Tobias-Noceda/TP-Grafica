@@ -16,6 +16,7 @@ import { buildLandingGear } from '../parts/landingGear.js';
 import { thrusterVariants } from '../parts/thrusters.js';
 import { weaponVariants } from '../parts/weapons.js';
 import { wingVariants } from '../parts/wings.js';
+import { createHelp } from '../ui/help.js';
 
 // Gap between two pieces in a row, and z of each row (big pieces at the back, small ones in front), in metres
 const GAP = 1.6;
@@ -117,7 +118,7 @@ function setupThreeJs() {
 
 	window.addEventListener('resize', onResize);
 	window.addEventListener('keydown', (event) => {
-		if (event.code === 'KeyO') pieces.forEach(toggleFold);
+		if (event.code === 'KeyO' && !help.isOpen) pieces.forEach(toggleFold);
 	});
 	setupPicking();
 	onResize();
@@ -461,6 +462,29 @@ function animate() {
 	labelRenderer.render(scene, camera);
 }
 
+// Controls help (H): keys between backticks (src/ui/help.js)
+const help = createHelp({
+	title: 'Controls',
+	storageKey: 'astillero-help-piezas',
+	sections: [
+		{
+			heading: 'View',
+			rows: [
+				['Left drag', 'Orbit around the pieces'],
+				['Wheel', 'Zoom'],
+				['Right drag', 'Pan'],
+			],
+		},
+		{
+			heading: 'Pieces',
+			rows: [
+				['Click a wing · `O`', 'Open / close the wings that open (X-wing S-foils)'],
+				['Menu → View', 'Focus one piece · wireframe · normals · uv checker'],
+				['Menu → piece folder', 'Shape sliders (rebuilt live) · sweep only · open / deploy'],
+			],
+		},
+	],
+});
 setupThreeJs();
 buildScene();
 createMenu();
