@@ -281,6 +281,16 @@ function buildScene() {
 				shadows.markDirty();
 				return window.__astillero.flight();
 			},
+			// Frames camera 1 (hangar orbital) from `position` towards `target` (used to capture public/landing.jpg)
+			frame: ({ position, target, fov }) => {
+				const { camera, controls } = cameras.list[0];
+				cameras.set(0);
+				camera.position.set(...position);
+				controls.target.set(...target);
+				if (fov) camera.fov = fov;
+				camera.updateProjectionMatrix();
+				controls.update();
+			},
 		};
 	}
 

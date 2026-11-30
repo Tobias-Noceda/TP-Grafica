@@ -23,7 +23,9 @@ const browser = await chromium.launch({
 	executablePath: CHROME,
 	args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await (await browser.newContext({ viewport: { width: 1400, height: 850 } })).newPage();
+// VIEWPORT=1920x1080 for a bigger page (default 1400x850)
+const [VW, VH] = (process.env.VIEWPORT ?? '1400x850').split('x').map(Number);
+const page = await (await browser.newContext({ viewport: { width: VW, height: VH } })).newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && !m.text().includes('404') && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

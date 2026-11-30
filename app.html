@@ -83,10 +83,31 @@
 				opacity: 0;
 				transition: opacity 0.3s;
 			}
+			#back-to-menu {
+				position: fixed;
+				top: 12px;
+				left: 12px;
+				z-index: 10;
+				padding: 7px 14px;
+				border-radius: 999px;
+				border: 1px solid rgba(111, 232, 255, 0.45);
+				background: rgba(0, 0, 0, 0.6);
+				color: #dff6ff;
+				font-size: 14px;
+				text-decoration: none;
+				transition:
+					background 0.2s,
+					box-shadow 0.2s;
+			}
+			#back-to-menu:hover {
+				background: rgba(111, 232, 255, 0.18);
+				box-shadow: 0 0 16px rgba(111, 232, 255, 0.35);
+			}
 		</style>
 	</head>
 	<body>
 		<div id="container3D"></div>
+		<a id="back-to-menu" href="./index.html" tabindex="-1">← Back to menu</a>
 		<div id="walk-hint">Click to look around · WASD to walk · Shift to run · Esc to release the mouse</div>
 		<div id="flight-hud">
 			<div id="flight-reticle"></div>

@@ -11,12 +11,13 @@ An interactive 3D app showing a space hangar in orbit. The user configures a sma
 parts (wings, thrusters, weapons). An automated ceiling crane then picks each part up from the floor and mounts it on a
 fixed fuselage. Once assembled, the ship can be viewed from the pilot seat and its landing gear can be toggled.
 
-Two pages share the same geometry modules:
+A landing page (`index.html`) links to the two scene pages, which share the same geometry modules:
 
 | Page          | Purpose                                                                                                                  |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `app.html`    | Main scene: hangar, platform, crane, assembly sequence, menu, 7 cameras.                                                 |
 | `piezas.html` | Part viewer: pick part type and variant, toggle solid/wireframe, edit wing params, see the rebuild live. Orbital camera. |
+| `index.html`  | Landing: static hero picture (`public/landing.jpg`) and links to the two pages, which have a **Back to menu** link.      |
 
 **Hard constraints from the brief (do not violate):**
 
@@ -86,6 +87,7 @@ special case where the path is a circle. It should still use the curve classes f
 ## 4. Suggested layout
 
 ```
+index.html               landing page (hero image public/landing.jpg, links to app / piezas)
 app.html                 main scene entry
 piezas.html              part viewer entry
 public/textures/         imported PBR textures (Poly Haven, CC0) — see CREDITS.md
