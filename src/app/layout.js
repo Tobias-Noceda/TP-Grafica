@@ -309,17 +309,30 @@ export function createFloorLayout(scene, materials, shadows) {
 		}
 	};
 
-	/** Grip point in part-local coordinates: `userData.gripPoint`, else the highest point under a 5x5 downward ray grid. */
+	/**
+	 * Grip point in part-local coordinates: `userData.gripPoint`, else the highest point under a 5x5 downward ray grid
+	 * over the middle half of the box. If that grid misses the part (a slim piece in a box made long by other parts),
+	 * a 9x9 grid over the whole box is tried before falling back to the box top.
+	 */
 	const computeGripPoint = (part, box) => {
 		if (part.userData.gripPoint) return part.userData.gripPoint.clone();
+		const world = highestHit(part, box, 5, 0.5) ?? highestHit(part, box, 9, 1);
+		if (!world) console.warn('[layout] no grip point found on', part.name);
+		const centre = box.getCenter(new THREE.Vector3());
+		return part.worldToLocal(world ?? new THREE.Vector3(centre.x, box.max.y, centre.z));
+	};
+
+	/** Highest downward ray hit on `part` over an n×n grid covering `fraction` of the box (centred), or null. */
+	const highestHit = (part, box, n, fraction) => {
 		const cx = (box.min.x + box.max.x) / 2;
 		const cz = (box.min.z + box.max.z) / 2;
-		const hx = (box.max.x - box.min.x) / 4;
-		const hz = (box.max.z - box.min.z) / 4;
+		const hx = ((box.max.x - box.min.x) * fraction) / 2;
+		const hz = ((box.max.z - box.min.z) * fraction) / 2;
+		const step = (k) => (2 * k) / (n - 1) - 1; // -1 … 1
 		let best = null;
-		for (let i = 0; i < 5; i++) {
-			for (let j = 0; j < 5; j++) {
-				const origin = new THREE.Vector3(cx + (i / 2 - 1) * hx, box.max.y + 1, cz + (j / 2 - 1) * hz);
+		for (let i = 0; i < n; i++) {
+			for (let j = 0; j < n; j++) {
+				const origin = new THREE.Vector3(cx + step(i) * hx, box.max.y + 1, cz + step(j) * hz);
 				const hit = raycastPart(part, origin, DOWN);
 				// Highest hit; on ties (flat tops) the one nearest the centre, so mirrored pieces get mirrored grips
 				const centreDistance = (point) => Math.hypot(point.x - cx, point.z - cz);
@@ -331,8 +344,7 @@ export function createFloorLayout(scene, materials, shadows) {
 				if (better) best = hit.point;
 			}
 		}
-		const world = best ?? new THREE.Vector3(cx, box.max.y, cz);
-		return part.worldToLocal(world.clone());
+		return best;
 	};
 
 	/** Removes every stand from the scene and disposes its geometries (materials are shared). */
